@@ -17,6 +17,7 @@ import (
 	"mcp-proxy/internal/requester"
 	"mcp-proxy/internal/server/handler"
 	"mcp-proxy/internal/server/tool"
+	"mcp-proxy/internal/utils"
 	mcpserver "github.com/mark3labs/mcp-go/server"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -165,10 +166,10 @@ func (s *Server) ListTools() []ToolInfo {
 	enabledMap := s.loadPathEnabledMap()
 	tools := make([]ToolInfo, 0, len(routes))
 	for _, rt := range routes {
-		fullURL := joinURLPath(s.config.EndpointConfig.BaseURL, rt.RouteConfig.Path)
+		fullURL := utils.JoinURLPath(s.config.EndpointConfig.BaseURL, rt.RouteConfig.Path)
 		gatewayURL := ""
 		if strings.TrimSpace(s.config.EndpointConfig.GatewayURL) != "" {
-			gatewayURL = joinURLPath(s.config.EndpointConfig.GatewayURL, rt.RouteConfig.Path)
+			gatewayURL = utils.JoinURLPath(s.config.EndpointConfig.GatewayURL, rt.RouteConfig.Path)
 		}
 		hasBody := rt.RouteConfig.Method == "POST" || rt.RouteConfig.Method == "PUT" || rt.RouteConfig.Method == "PATCH"
 		var fu *FileUploadInfo
@@ -198,19 +199,6 @@ func (s *Server) ListTools() []ToolInfo {
 		})
 	}
 	return tools
-}
-
-// joinURLPath 拼接基础 URL 与路径，避免重复或缺失斜杠
-func joinURLPath(base string, path string) string {
-	if base == "" {
-		return path
-	}
-	if path == "" {
-		return base
-	}
-	b := strings.TrimRight(base, "/")
-	p := strings.TrimLeft(path, "/")
-	return b + "/" + p
 }
 
 // loadPathEnabledMap returns the SwaggerPath rows for this server's service

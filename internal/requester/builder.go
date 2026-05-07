@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"mcp-proxy/internal/config"
+	"mcp-proxy/internal/utils"
 
 	"go.uber.org/fx"
 )
@@ -103,7 +104,9 @@ func (b *HTTPRequestBuilder) buildURL(path string, params map[string]interface{}
 	if strings.TrimSpace(b.serviceCfg.GatewayURL) != "" {
 		baseURL = b.serviceCfg.GatewayURL
 	}
-	url := baseURL + path
+	// utils.JoinURLPath normalises the boundary slash so a trailing '/' on
+	// baseURL plus a leading '/' on path don't produce '//' in the final URL.
+	url := utils.JoinURLPath(baseURL, path)
 
 	// Replace path parameters
 	for key, value := range params {
