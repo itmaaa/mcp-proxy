@@ -10,18 +10,12 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// schemaToMCPOptions converts an OpenAPI schema to MCP tool option
+// schemaToMCPOptions converts an OpenAPI schema to an MCP tool option.
+// Unknown / missing types fall back to a generic object so the LLM still sees
+// a parameter slot rather than nothing.
 func schemaToMCPOptions(schema *openapi3.SchemaRef, name string, required bool, doc *openapi3.T) mcp.ToolOption {
 	if schema == nil || schema.Value == nil || schema.Value.Type == nil {
-		if required {
-			return mcp.WithObject(name,
-				mcp.Description("Request body"),
-				mcp.Required(),
-			)
-		}
-		return mcp.WithObject(name,
-			mcp.Description("Request body"),
-		)
+		return requestBodyFallback(name, required)
 	}
 
 	baseOpts := []mcp.PropertyOption{
@@ -31,33 +25,45 @@ func schemaToMCPOptions(schema *openapi3.SchemaRef, name string, required bool, 
 		baseOpts = append(baseOpts, mcp.Required())
 	}
 
+	t := schema.Value.Type
 	switch {
-	case schema.Value.Type.Includes(openapi3.TypeArray):
+	case t.Includes(openapi3.TypeArray):
 		return createArrayOption(schema, name, baseOpts)
-
-	case schema.Value.Type.Includes(openapi3.TypeObject):
+	case t.Includes(openapi3.TypeObject):
 		return createObjectOption(schema, name, baseOpts, doc)
-
-	case schema.Value.Type.Includes(openapi3.TypeString):
+	case t.Includes(openapi3.TypeString):
 		return createStringOption(schema, name, baseOpts)
-
-	case (schema.Value.Type.Includes(openapi3.TypeNumber) || schema.Value.Type.Includes(openapi3.TypeInteger)):
+	case t.Includes(openapi3.TypeNumber) || t.Includes(openapi3.TypeInteger):
 		return createNumberOption(schema, name, baseOpts)
-
-	case schema.Value.Type.Includes(openapi3.TypeBoolean):
+	case t.Includes(openapi3.TypeBoolean):
 		return mcp.WithBoolean(name, baseOpts...)
-
 	default:
-		// Fallback to string with a warning in the description
-		defaultOpts := append(baseOpts,
-			mcp.Description(fmt.Sprintf(
-				"%s (unknown type: %v)",
-				schema.Value.Description,
-				schema.Value.Type.Slice(), // show all allowed types
-			)),
-		)
-		return mcp.WithObject(name, defaultOpts...)
+		return unknownTypeFallback(schema, name, baseOpts)
 	}
+}
+
+// requestBodyFallback builds a generic "Request body" object option used when
+// the schema is nil or has no declared type — typical for free-form payloads.
+func requestBodyFallback(name string, required bool) mcp.ToolOption {
+	opts := []mcp.PropertyOption{mcp.Description("Request body")}
+	if required {
+		opts = append(opts, mcp.Required())
+	}
+	return mcp.WithObject(name, opts...)
+}
+
+// unknownTypeFallback builds a generic object option whose description warns
+// about the unknown type list, so the failure mode is observable in the tool
+// description rather than silent.
+func unknownTypeFallback(schema *openapi3.SchemaRef, name string, baseOpts []mcp.PropertyOption) mcp.ToolOption {
+	opts := append(baseOpts,
+		mcp.Description(fmt.Sprintf(
+			"%s (unknown type: %v)",
+			schema.Value.Description,
+			schema.Value.Type.Slice(),
+		)),
+	)
+	return mcp.WithObject(name, opts...)
 }
 
 func createArrayOption(schema *openapi3.SchemaRef, name string, baseOpts []mcp.PropertyOption) mcp.ToolOption {
@@ -72,68 +78,27 @@ func createArrayOption(schema *openapi3.SchemaRef, name string, baseOpts []mcp.P
 func createObjectOption(schema *openapi3.SchemaRef, name string, baseOpts []mcp.PropertyOption, doc *openapi3.T) mcp.ToolOption {
 	objOpts := baseOpts
 	if len(schema.Value.Properties) > 0 {
-		props := make(map[string]interface{})
+		props := make(map[string]interface{}, len(schema.Value.Properties))
 		for propName, propSchema := range schema.Value.Properties {
-			// Convert each property schema to JSON schema format
-			propMap := make(map[string]interface{})
-			if propSchema.Value != nil {
-				if propSchema.Value.Type != nil {
-					propMap["type"] = propSchema.Value.Type.Slice()[0]
-				}
-				if propSchema.Value.Description != "" {
-					propMap["description"] = propSchema.Value.Description
-				}
-
-				// Add other constraints based on type
-				switch {
-				case propSchema.Value.Type.Includes(openapi3.TypeString):
-					if propSchema.Value.MaxLength != nil {
-						propMap["maxLength"] = *propSchema.Value.MaxLength
-					}
-					if propSchema.Value.MinLength != 0 {
-						propMap["minLength"] = propSchema.Value.MinLength
-					}
-					if propSchema.Value.Pattern != "" {
-						propMap["pattern"] = propSchema.Value.Pattern
-					}
-					if len(propSchema.Value.Enum) > 0 {
-						propMap["enum"] = propSchema.Value.Enum
-					}
-				case propSchema.Value.Type.Includes(openapi3.TypeNumber) || propSchema.Value.Type.Includes(openapi3.TypeInteger):
-					if propSchema.Value.Max != nil {
-						propMap["maximum"] = *propSchema.Value.Max
-					}
-					if propSchema.Value.Min != nil {
-						propMap["minimum"] = *propSchema.Value.Min
-					}
-					if propSchema.Value.MultipleOf != nil {
-						propMap["multipleOf"] = *propSchema.Value.MultipleOf
-					}
-				}
-			}
-			props[propName] = propMap
+			props[propName] = propertyToJSONSchema(propSchema)
 		}
 		objOpts = append(objOpts, mcp.Properties(props))
 	}
 
-	// Add constraints for the object itself
 	if schema.Value.MaxProps != nil {
 		objOpts = append(objOpts, mcp.MaxProperties(int(*schema.Value.MaxProps)))
 	}
 	if schema.Value.MinProps != 0 {
 		objOpts = append(objOpts, mcp.MinProperties(int(schema.Value.MinProps)))
 	}
-	if schema.Value.AdditionalProperties.Has != nil {
-		if *schema.Value.AdditionalProperties.Has {
-			if schema.Value.AdditionalProperties.Schema != nil {
-				objOpts = append(objOpts, mcp.AdditionalProperties(schema.Value.AdditionalProperties.Schema))
-			} else {
-				objOpts = append(objOpts, mcp.AdditionalProperties(true))
-			}
+	if schema.Value.AdditionalProperties.Has != nil && *schema.Value.AdditionalProperties.Has {
+		if schema.Value.AdditionalProperties.Schema != nil {
+			objOpts = append(objOpts, mcp.AdditionalProperties(schema.Value.AdditionalProperties.Schema))
+		} else {
+			objOpts = append(objOpts, mcp.AdditionalProperties(true))
 		}
 	}
 
-	// Add required fields list at the object level if there are any
 	if len(schema.Value.Required) > 0 {
 		objOpts = append(objOpts, func(m map[string]any) {
 			m["required"] = schema.Value.Required
@@ -141,6 +106,56 @@ func createObjectOption(schema *openapi3.SchemaRef, name string, baseOpts []mcp.
 	}
 
 	return mcp.WithObject(name, objOpts...)
+}
+
+// propertyToJSONSchema converts a single OpenAPI property schema into a flat
+// JSON-Schema-shaped map suitable for embedding inside an mcp.Properties call.
+func propertyToJSONSchema(propSchema *openapi3.SchemaRef) map[string]interface{} {
+	out := make(map[string]interface{})
+	if propSchema == nil || propSchema.Value == nil {
+		return out
+	}
+	v := propSchema.Value
+	if v.Type != nil {
+		out["type"] = v.Type.Slice()[0]
+	}
+	if v.Description != "" {
+		out["description"] = v.Description
+	}
+	switch {
+	case v.Type.Includes(openapi3.TypeString):
+		applyStringConstraints(out, v)
+	case v.Type.Includes(openapi3.TypeNumber) || v.Type.Includes(openapi3.TypeInteger):
+		applyNumberConstraints(out, v)
+	}
+	return out
+}
+
+func applyStringConstraints(out map[string]interface{}, v *openapi3.Schema) {
+	if v.MaxLength != nil {
+		out["maxLength"] = *v.MaxLength
+	}
+	if v.MinLength != 0 {
+		out["minLength"] = v.MinLength
+	}
+	if v.Pattern != "" {
+		out["pattern"] = v.Pattern
+	}
+	if len(v.Enum) > 0 {
+		out["enum"] = v.Enum
+	}
+}
+
+func applyNumberConstraints(out map[string]interface{}, v *openapi3.Schema) {
+	if v.Max != nil {
+		out["maximum"] = *v.Max
+	}
+	if v.Min != nil {
+		out["minimum"] = *v.Min
+	}
+	if v.MultipleOf != nil {
+		out["multipleOf"] = *v.MultipleOf
+	}
 }
 
 func createStringOption(schema *openapi3.SchemaRef, name string, baseOpts []mcp.PropertyOption) mcp.ToolOption {

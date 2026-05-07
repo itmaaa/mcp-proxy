@@ -17,6 +17,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/mark3labs/mcp-go/mcp"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -89,7 +90,7 @@ func (p *SwaggerParser) generateTool(route *requester.RouteConfig) mcp.Tool {
 	}
 
 	// Add body parameter if it's a POST/PUT/PATCH request
-	if route.Method == "POST" || route.Method == "PUT" || route.Method == "PATCH" {
+	if methodHasBody(route.Method) {
 		p.addBodyParameter(route, &opts)
 	}
 
@@ -253,122 +254,170 @@ func (p *SwaggerParser) convertOpenAPI2to3(data []byte, swaggerVersion interface
 	return convertedDoc, nil
 }
 
-// Init parses a Swagger/OpenAPI specification from a file
+// Init parses a Swagger/OpenAPI specification, preferring a cached version in
+// the DB and falling back to a remote fetch (which is also persisted). After
+// parsing, on a fresh remote fetch we reconcile the swagger_paths table so the
+// UI sees newly-added/removed routes.
 func (p *SwaggerParser) Init(conf *cfg.InstanceConfig) error {
-	var data []byte
-
-	// 1) 优先从数据库读取
-	if db := cfg.DB(); db != nil {
-		var doc appModels.SwaggerDoc
-		if e := db.First(&doc, "name = ?", conf.EndpointConfig.Name).Error; e == nil && doc.Content != "" {
-			data = []byte(doc.Content)
-			logger.Info("Load swagger from DB success", zap.String("name", conf.EndpointConfig.Name))
-		}
+	data, remoteFetched, err := p.loadSwaggerData(conf)
+	if err != nil {
+		return err
 	}
-
-	// 2) 数据库没有则远程拉取并入库
-	remoteFetched := false
-	if len(data) == 0 {
-		remote, ferr := swagger.FetchSwaggerBytes(&conf.EndpointConfig)
-		if ferr != nil {
-			logger.Error("Load swagger failed (db/remote)", zap.Error(ferr))
-			return ferr
-		} else {
-			data = remote
-			remoteFetched = true
-			if db := cfg.DB(); db != nil {
-				// 确保表存在
-				_ = db.AutoMigrate(&appModels.SwaggerDoc{}, &appModels.SwaggerPath{})
-				doc := appModels.SwaggerDoc{
-					Name:    conf.EndpointConfig.Name,
-					Content: string(remote),
-				}
-				// 基于 name 唯一索引进行 upsert
-				_ = db.Clauses(clause.OnConflict{
-					Columns:   []clause.Column{{Name: "name"}},
-					DoUpdates: clause.AssignmentColumns([]string{"content", "updated_at"}),
-				}).Create(&doc).Error
-			}
-		}
-	}
-
 	if err := p.detectAndParseOpenAPI(data); err != nil {
 		return err
 	}
-
-	// 初次远程获取后，将所有 paths 记录到 swagger_paths（默认不启用，已存在则不覆盖）
 	if remoteFetched {
-		if db := cfg.DB(); db != nil && p.doc != nil && p.doc.Paths != nil {
-			_ = db.AutoMigrate(&appModels.SwaggerPath{})
+		p.syncSwaggerPaths(conf.EndpointConfig.Name)
+	}
+	return p.processOperations()
+}
 
-			service := conf.EndpointConfig.Name
+// loadSwaggerData returns the swagger document bytes plus a flag telling the
+// caller whether the bytes were just fetched from the remote (true) or served
+// from the DB cache (false).
+func (p *SwaggerParser) loadSwaggerData(conf *cfg.InstanceConfig) ([]byte, bool, error) {
+	if data := loadSwaggerFromDB(conf.EndpointConfig.Name); len(data) > 0 {
+		return data, false, nil
+	}
+	data, err := fetchAndPersistSwagger(conf)
+	if err != nil {
+		return nil, false, err
+	}
+	return data, true, nil
+}
 
-			// 1) 远程路径集合
-			remoteSet := make(map[string]struct{})
-			remoteList := make([]string, 0, len(p.doc.Paths.Map()))
-			for path := range p.doc.Paths.Map() {
-				if shouldSkipPath(path) {
-					continue
-				}
-				remoteSet[path] = struct{}{}
-				remoteList = append(remoteList, path)
-			}
+// loadSwaggerFromDB returns the cached swagger document for `name`, or nil
+// when the DB is unavailable or the row is missing/empty.
+func loadSwaggerFromDB(name string) []byte {
+	db := cfg.DB()
+	if db == nil {
+		return nil
+	}
+	var doc appModels.SwaggerDoc
+	if err := db.First(&doc, "name = ?", name).Error; err != nil || doc.Content == "" {
+		return nil
+	}
+	logger.Info("Load swagger from DB success", zap.String("name", name))
+	return []byte(doc.Content)
+}
 
-			// 2) 当前数据库记录
-			var existing []appModels.SwaggerPath
-			_ = db.Where("service_name = ?", service).Find(&existing).Error
-			existSet := make(map[string]bool, len(existing))
-			for _, r := range existing {
-				existSet[r.Path] = r.Enabled
-			}
+// fetchAndPersistSwagger pulls the spec from the configured remote endpoint
+// and best-effort upserts it into the cache table.
+func fetchAndPersistSwagger(conf *cfg.InstanceConfig) ([]byte, error) {
+	data, err := swagger.FetchSwaggerBytes(&conf.EndpointConfig)
+	if err != nil {
+		logger.Error("Load swagger failed (db/remote)", zap.Error(err))
+		return nil, err
+	}
+	persistSwaggerToDB(conf.EndpointConfig.Name, data)
+	return data, nil
+}
 
-			// 3) 计算新增与删除
-			addEntries := make([]appModels.SwaggerPath, 0)
-			addPaths := make([]string, 0)
-			for _, pth := range remoteList {
-				if _, ok := existSet[pth]; !ok {
-					addEntries = append(addEntries, appModels.SwaggerPath{
-						ServiceName: service,
-						Path:        pth,
-						Enabled:     false,
-					})
-					addPaths = append(addPaths, pth)
-				}
-			}
+// persistSwaggerToDB upserts a swagger document into the cache table. DB
+// failures are logged-and-ignored — the caller already has the data in memory.
+func persistSwaggerToDB(name string, data []byte) {
+	db := cfg.DB()
+	if db == nil {
+		return
+	}
+	_ = db.AutoMigrate(&appModels.SwaggerDoc{}, &appModels.SwaggerPath{})
+	doc := appModels.SwaggerDoc{Name: name, Content: string(data)}
+	_ = db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "name"}},
+		DoUpdates: clause.AssignmentColumns([]string{"content", "updated_at"}),
+	}).Create(&doc).Error
+}
 
-			delPaths := make([]string, 0)
-			for pth := range existSet {
-				if _, ok := remoteSet[pth]; !ok {
-					delPaths = append(delPaths, pth)
-				}
-			}
+// syncSwaggerPaths reconciles the swagger_paths table for `service` with the
+// paths currently parsed in p.doc: rows for new paths are inserted (disabled
+// by default), rows whose paths no longer appear remotely are deleted.
+func (p *SwaggerParser) syncSwaggerPaths(service string) {
+	db := cfg.DB()
+	if db == nil || p.doc == nil || p.doc.Paths == nil {
+		return
+	}
+	_ = db.AutoMigrate(&appModels.SwaggerPath{})
 
-			// 4) 执行新增
-			if len(addEntries) > 0 {
-				_ = db.Clauses(clause.OnConflict{
-					Columns:   []clause.Column{{Name: "service_name"}, {Name: "path"}},
-					DoNothing: true,
-				}).Create(&addEntries).Error
-			}
+	remoteSet := collectRemotePaths(p.doc)
+	existing := loadExistingPaths(db, service)
 
-			// 5) 执行删除
-			if len(delPaths) > 0 {
-				_ = db.Where("service_name = ? AND path IN ?", service, delPaths).
-					Delete(&appModels.SwaggerPath{}).Error
-			}
+	addEntries, addPaths := diffNewPaths(service, remoteSet, existing)
+	delPaths := diffDeletedPaths(remoteSet, existing)
 
-			// 6) 日志变动详情
-			logger.Info("Synced swagger paths with remote",
-				zap.String("service", service),
-				zap.Int("added_count", len(addPaths)),
-				zap.Int("deleted_count", len(delPaths)),
-				zap.Strings("added_paths", addPaths),
-				zap.Strings("deleted_paths", delPaths),
-			)
-		}
+	if len(addEntries) > 0 {
+		_ = db.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "service_name"}, {Name: "path"}},
+			DoNothing: true,
+		}).Create(&addEntries).Error
+	}
+	if len(delPaths) > 0 {
+		_ = db.Where("service_name = ? AND path IN ?", service, delPaths).
+			Delete(&appModels.SwaggerPath{}).Error
 	}
 
-	return p.processOperations()
+	logger.Info("Synced swagger paths with remote",
+		zap.String("service", service),
+		zap.Int("added_count", len(addPaths)),
+		zap.Int("deleted_count", len(delPaths)),
+		zap.Strings("added_paths", addPaths),
+		zap.Strings("deleted_paths", delPaths),
+	)
+}
+
+// collectRemotePaths returns the set of remote paths after filtering ones that
+// should be skipped (e.g. /actuator).
+func collectRemotePaths(doc *openapi3.T) map[string]struct{} {
+	out := make(map[string]struct{}, len(doc.Paths.Map()))
+	for path := range doc.Paths.Map() {
+		if shouldSkipPath(path) {
+			continue
+		}
+		out[path] = struct{}{}
+	}
+	return out
+}
+
+// loadExistingPaths returns the set of swagger_paths rows currently stored
+// for `service`, keyed by path. The boolean value is the row's Enabled flag.
+func loadExistingPaths(db *gorm.DB, service string) map[string]bool {
+	var rows []appModels.SwaggerPath
+	_ = db.Where("service_name = ?", service).Find(&rows).Error
+	out := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		out[r.Path] = r.Enabled
+	}
+	return out
+}
+
+// diffNewPaths computes which remote paths are missing from the DB. Returns
+// the new SwaggerPath rows to insert and the corresponding path strings (for
+// logging).
+func diffNewPaths(service string, remote map[string]struct{}, existing map[string]bool) ([]appModels.SwaggerPath, []string) {
+	entries := make([]appModels.SwaggerPath, 0)
+	paths := make([]string, 0)
+	for path := range remote {
+		if _, ok := existing[path]; ok {
+			continue
+		}
+		entries = append(entries, appModels.SwaggerPath{
+			ServiceName: service,
+			Path:        path,
+			Enabled:     false,
+		})
+		paths = append(paths, path)
+	}
+	return entries, paths
+}
+
+// diffDeletedPaths returns DB-resident paths that no longer exist remotely.
+func diffDeletedPaths(remote map[string]struct{}, existing map[string]bool) []string {
+	out := make([]string, 0)
+	for path := range existing {
+		if _, ok := remote[path]; !ok {
+			out = append(out, path)
+		}
+	}
+	return out
 }
 
 // ParseReader parses a Swagger/OpenAPI specification from a reader
@@ -421,60 +470,78 @@ func shouldSkipPath(path string) bool {
 	return strings.HasPrefix(path, "/actuator")
 }
 
-// createRouteConfig creates a route configuration from a path and operation
+// createRouteConfig creates a route configuration from a path and operation.
 func (p *SwaggerParser) createRouteConfig(path, method string, operation *openapi3.Operation) *requester.RouteConfig {
 	routeConfig := &requester.RouteConfig{
-		Path:   path,
-		Method: method,
+		Path:        path,
+		Method:      method,
+		Description: operationDescription(operation),
 		Headers: map[string]string{
 			"Content-Type": "application/json",
 		},
-	}
-	var desc string
-	// Add operation description if available
-	if operation.Description != "" {
-		desc = operation.Description
-	} else if operation.Summary != "" {
-		// Fallback to summary if description is not available
-		desc = operation.Summary
-	}
-	routeConfig.Description = desc
-
-	// Add operation-specific headers
-	if operation.Responses != nil {
-		// Get the first response's content type
-		for _, response := range operation.Responses.Map() {
-			if response.Value != nil && response.Value.Content != nil {
-				for contentType := range response.Value.Content {
-					routeConfig.Headers["Accept"] = contentType
-					break
-				}
-				break
-			}
-		}
+		MethodConfig: requester.MethodConfig{
+			QueryParams: extractQueryParams(operation),
+			BodyFields:  make([]requester.BodyFieldInfo, 0),
+		},
 	}
 
-	// Add operation-specific configuration
-	routeConfig.MethodConfig = requester.MethodConfig{
-		QueryParams: make([]requester.QueryParamInfo, 0),
-		BodyFields:  make([]requester.BodyFieldInfo, 0),
+	if accept := firstResponseContentType(operation); accept != "" {
+		routeConfig.Headers["Accept"] = accept
 	}
 
-	// Add query parameters
-	for _, param := range operation.Parameters {
-		if param.Value != nil && param.Value.In == "query" {
-			routeConfig.MethodConfig.QueryParams = append(routeConfig.MethodConfig.QueryParams, requester.QueryParamInfo{
-				Name:        param.Value.Name,
-				Description: strings.TrimSpace(param.Value.Description),
-			})
-		}
-	}
-
-	if method == "POST" || method == "PUT" || method == "PATCH" {
+	if methodHasBody(method) {
 		if bodySchema, _ := getFirstBodySchema(operation); bodySchema != nil {
 			routeConfig.MethodConfig.BodyFields = extractBodyFields(bodySchema, p.doc)
 		}
 	}
 
 	return routeConfig
+}
+
+// operationDescription picks the most informative human description for an
+// operation, preferring the longer Description and falling back to Summary.
+func operationDescription(op *openapi3.Operation) string {
+	if op.Description != "" {
+		return op.Description
+	}
+	return op.Summary
+}
+
+// firstResponseContentType returns the first content type advertised by any
+// response of the operation, or "" if none is declared.
+func firstResponseContentType(op *openapi3.Operation) string {
+	if op.Responses == nil {
+		return ""
+	}
+	for _, response := range op.Responses.Map() {
+		if response.Value == nil || response.Value.Content == nil {
+			continue
+		}
+		for contentType := range response.Value.Content {
+			return contentType
+		}
+	}
+	return ""
+}
+
+// extractQueryParams converts the operation's `in: query` parameters to the
+// project's QueryParamInfo representation.
+func extractQueryParams(op *openapi3.Operation) []requester.QueryParamInfo {
+	out := make([]requester.QueryParamInfo, 0)
+	for _, param := range op.Parameters {
+		if param.Value == nil || param.Value.In != "query" {
+			continue
+		}
+		out = append(out, requester.QueryParamInfo{
+			Name:        param.Value.Name,
+			Description: strings.TrimSpace(param.Value.Description),
+		})
+	}
+	return out
+}
+
+// methodHasBody reports whether the HTTP method conventionally carries a
+// request body that the parser should describe to the LLM.
+func methodHasBody(method string) bool {
+	return method == "POST" || method == "PUT" || method == "PATCH"
 }
