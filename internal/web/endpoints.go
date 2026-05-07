@@ -72,18 +72,7 @@ func (api *EndpointsAPI) collection(w http.ResponseWriter, r *http.Request) {
 			writeBadRequest(w, err.Error())
 			return
 		}
-		if req.Port == 0 {
-			req.Port = api.getNextPort(r.Context())
-		}
-		if !enabledSet {
-			req.Enabled = true
-		}
-		if err := validateEndpoint(&req); err != nil {
-			writeBadRequest(w, err.Error())
-			return
-		}
-		if err := api.DB.WithContext(r.Context()).Save(&req).Error; err != nil {
-			writeInternalError(w, err.Error())
+		if !api.applyAndPersist(r.Context(), w, &req, nil, enabledSet) {
 			return
 		}
 		if req.Enabled && api.Runtime != nil {
@@ -123,19 +112,7 @@ func (api *EndpointsAPI) item(w http.ResponseWriter, r *http.Request) {
 			writeNotFound(w, err.Error())
 			return
 		}
-		if req.Port == 0 {
-			req.Port = existing.Port
-		}
-		if !enabledSet {
-			req.Enabled = existing.Enabled
-		}
-		if err := validateEndpoint(&req); err != nil {
-			writeBadRequest(w, err.Error())
-			return
-		}
-		req.CreatedAt = existing.CreatedAt
-		if err := api.DB.WithContext(r.Context()).Save(&req).Error; err != nil {
-			writeInternalError(w, err.Error())
+		if !api.applyAndPersist(r.Context(), w, &req, &existing, enabledSet) {
 			return
 		}
 		utils.WriteJSON(w, map[string]string{"status": "ok"})

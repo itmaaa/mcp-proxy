@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"regexp"
 
@@ -77,6 +78,49 @@ func validateEndpoint(req *appModels.Endpoint) error {
 		req.AuthConfig = make(map[string]string)
 	}
 	return nil
+}
+
+// applyAndPersist runs the shared "merge defaults → validate → save" pipeline
+// for both POST (create) and PUT (update) on /mcp/api/endpoints. existing must
+// be nil on creates and non-nil on updates; enabledSet indicates whether the
+// client explicitly sent the "enabled" field in the JSON payload (so we can
+// distinguish "use default" from "client said false").
+//
+// On failure it writes the JSON error response and returns false; the caller
+// should bail out immediately. On success returns true.
+func (api *EndpointsAPI) applyAndPersist(
+	ctx context.Context,
+	w http.ResponseWriter,
+	req, existing *appModels.Endpoint,
+	enabledSet bool,
+) bool {
+	if existing == nil {
+		// Create: assign next free port and default Enabled=true when omitted.
+		if req.Port == 0 {
+			req.Port = api.getNextPort(ctx)
+		}
+		if !enabledSet {
+			req.Enabled = true
+		}
+	} else {
+		// Update: preserve port, enabled and creation time when omitted.
+		if req.Port == 0 {
+			req.Port = existing.Port
+		}
+		if !enabledSet {
+			req.Enabled = existing.Enabled
+		}
+		req.CreatedAt = existing.CreatedAt
+	}
+	if err := validateEndpoint(req); err != nil {
+		writeBadRequest(w, err.Error())
+		return false
+	}
+	if err := api.DB.WithContext(ctx).Save(req).Error; err != nil {
+		writeInternalError(w, err.Error())
+		return false
+	}
+	return true
 }
 
 // decodeEndpointWithEnabledCheck decodes endpoint and reports whether the
