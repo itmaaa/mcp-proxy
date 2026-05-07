@@ -162,15 +162,7 @@ func (s *Server) Info() ServerInfo {
 // ListTools 返回工具列表快照
 func (s *Server) ListTools() []ToolInfo {
 	routes := s.parser.GetRouteTools()
-	// 读取路径启用状态（按服务名+path），若 DB 不可用则全部为 false
-	enabledMap := map[string]bool{}
-	if db := config.DB(); db != nil {
-		var rows []appModels.SwaggerPath
-		_ = db.Where("service_name = ?", s.config.EndpointConfig.Name).Find(&rows).Error
-		for _, r := range rows {
-			enabledMap[r.Path] = r.Enabled
-		}
-	}
+	enabledMap := s.loadPathEnabledMap()
 	tools := make([]ToolInfo, 0, len(routes))
 	for _, rt := range routes {
 		fullURL := joinURLPath(s.config.EndpointConfig.BaseURL, rt.RouteConfig.Path)
@@ -221,24 +213,35 @@ func joinURLPath(base string, path string) string {
 	return b + "/" + p
 }
 
+// loadPathEnabledMap returns the SwaggerPath rows for this server's service
+// indexed by path. The boolean value is the row's Enabled flag. Returns an
+// empty map (not nil) when the DB is unavailable so callers can use
+// `len(map) == 0` to detect "no DB constraint" vs "DB says everything off".
+func (s *Server) loadPathEnabledMap() map[string]bool {
+	out := map[string]bool{}
+	db := config.DB()
+	if db == nil {
+		return out
+	}
+	var rows []appModels.SwaggerPath
+	_ = db.Where("service_name = ?", s.config.EndpointConfig.Name).Find(&rows).Error
+	for _, r := range rows {
+		out[r.Path] = r.Enabled
+	}
+	return out
+}
+
 func (s *Server) setupTools() error {
 	if err := s.parser.Init(s.config); err != nil {
 		return fmt.Errorf("failed to initialize parser: %w", err)
 	}
 
 	routes := s.parser.GetRouteTools()
-	// 仅为启用状态的路径注册工具
-	enabledMap := map[string]bool{}
-	if db := config.DB(); db != nil {
-		var rows []appModels.SwaggerPath
-		_ = db.Where("service_name = ?", s.config.EndpointConfig.Name).Find(&rows).Error
-		for _, r := range rows {
-			if r.Enabled {
-				enabledMap[r.Path] = true
-			}
-		}
-	}
+	enabledMap := s.loadPathEnabledMap()
 	for _, route := range routes {
+		// When the DB has any rows for this service we honor them: a path is
+		// only registered if its row is explicitly enabled. When the DB is
+		// unavailable (empty map) we fall back to registering everything.
 		if len(enabledMap) > 0 && !enabledMap[route.RouteConfig.Path] {
 			continue
 		}
