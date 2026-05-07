@@ -16,64 +16,94 @@ import (
 // HTTP signature and the human description; tool options are accumulated by
 // inspecting path / query / form / file / body parameters.
 func (p *SwaggerParser) generateTool(route *requester.RouteConfig) mcp.Tool {
-	// Create a tool name from the path and method
-	path := strings.TrimPrefix(route.Path, "/") // Remove leading slash
-	path = strings.ReplaceAll(path, "/", "_")
-	path = strings.ReplaceAll(path, "{", "")
-	path = strings.ReplaceAll(path, "}", "")
-	toolName := strings.ToLower(fmt.Sprintf("%s_%s", route.Method, path))
+	toolName := buildToolName(route.Method, route.Path)
 
-	// Create tool options
 	opts := []mcp.ToolOption{
 		mcp.WithDescription(fmt.Sprintf("%s %s \n %s", route.Method, route.Path, route.Description)),
 	}
-
-	// Add path parameters
-	pathParams := extractPathParams(route.Path)
-	for _, param := range pathParams {
-		opts = append(opts, mcp.WithString(param,
-			mcp.Required(),
-			mcp.Description(fmt.Sprintf("Path parameter: %s", param)),
-		))
-	}
-
-	// Add query parameters
-	if route.MethodConfig.QueryParams != nil {
-		for _, param := range route.MethodConfig.QueryParams {
-			desc := fmt.Sprintf("Query parameter: %s", param.Name)
-			if strings.TrimSpace(param.Description) != "" {
-				desc = param.Description
-			}
-			opts = append(opts, mcp.WithString(param.Name,
-				mcp.Description(desc),
-			))
-		}
-	}
-
-	// Add form fields
-	if route.MethodConfig.FormFields != nil {
-		for _, field := range route.MethodConfig.FormFields {
-			opts = append(opts, mcp.WithString(field,
-				mcp.Description(fmt.Sprintf("Form field: %s", field)),
-			))
-		}
-	}
-
-	// Add file upload configuration
-	if route.MethodConfig.FileUpload != nil {
-		opts = append(opts, mcp.WithString("file",
-			mcp.Required(),
-			mcp.Description("File to upload"),
-		))
-	}
-
+	opts = append(opts, optionsForPathParams(route.Path)...)
+	opts = append(opts, optionsForQueryParams(route.MethodConfig.QueryParams)...)
+	opts = append(opts, optionsForFormFields(route.MethodConfig.FormFields)...)
+	opts = append(opts, optionsForFileUpload(route.MethodConfig.FileUpload)...)
 	// Add body parameter if it's a POST/PUT/PATCH request
 	if methodHasBody(route.Method) {
 		p.addBodyParameter(route, &opts)
 	}
 
-	// Create and return the tool
 	return mcp.NewTool(toolName, opts...)
+}
+
+// buildToolName produces the snake_cased "<method>_<path>" identifier MCP
+// tools are addressed by. Path separators and brace markers from path
+// templates are stripped so the result is a valid identifier.
+func buildToolName(method, path string) string {
+	p := strings.TrimPrefix(path, "/")
+	p = strings.ReplaceAll(p, "/", "_")
+	p = strings.ReplaceAll(p, "{", "")
+	p = strings.ReplaceAll(p, "}", "")
+	return strings.ToLower(fmt.Sprintf("%s_%s", method, p))
+}
+
+// optionsForPathParams emits one Required string option per "{name}"
+// placeholder found in the URL path.
+func optionsForPathParams(path string) []mcp.ToolOption {
+	params := extractPathParams(path)
+	opts := make([]mcp.ToolOption, 0, len(params))
+	for _, param := range params {
+		opts = append(opts, mcp.WithString(param,
+			mcp.Required(),
+			mcp.Description(fmt.Sprintf("Path parameter: %s", param)),
+		))
+	}
+	return opts
+}
+
+// optionsForQueryParams emits one optional string option per declared query
+// parameter, preferring the spec's own description when present.
+func optionsForQueryParams(queryParams []requester.QueryParamInfo) []mcp.ToolOption {
+	if queryParams == nil {
+		return nil
+	}
+	opts := make([]mcp.ToolOption, 0, len(queryParams))
+	for _, param := range queryParams {
+		desc := fmt.Sprintf("Query parameter: %s", param.Name)
+		if strings.TrimSpace(param.Description) != "" {
+			desc = param.Description
+		}
+		opts = append(opts, mcp.WithString(param.Name,
+			mcp.Description(desc),
+		))
+	}
+	return opts
+}
+
+// optionsForFormFields emits one optional string option per multipart form
+// field declared on the route.
+func optionsForFormFields(fields []string) []mcp.ToolOption {
+	if fields == nil {
+		return nil
+	}
+	opts := make([]mcp.ToolOption, 0, len(fields))
+	for _, field := range fields {
+		opts = append(opts, mcp.WithString(field,
+			mcp.Description(fmt.Sprintf("Form field: %s", field)),
+		))
+	}
+	return opts
+}
+
+// optionsForFileUpload emits the synthetic "file" option for routes that
+// declare a multipart file upload.
+func optionsForFileUpload(fu *requester.FileUploadConfig) []mcp.ToolOption {
+	if fu == nil {
+		return nil
+	}
+	return []mcp.ToolOption{
+		mcp.WithString("file",
+			mcp.Required(),
+			mcp.Description("File to upload"),
+		),
+	}
 }
 
 // addBodyParameter adds body parameters to the tool options
