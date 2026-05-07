@@ -7,6 +7,7 @@ import (
 	"mcp-proxy/internal/config"
 	"mcp-proxy/internal/logger"
 	appModels "mcp-proxy/internal/models"
+	"mcp-proxy/internal/parser"
 	"mcp-proxy/internal/utils"
 	"go.uber.org/zap"
 )
@@ -34,39 +35,47 @@ func (s *Server) ListTools() []ToolInfo {
 	enabledMap := s.loadPathEnabledMap()
 	tools := make([]ToolInfo, 0, len(routes))
 	for _, rt := range routes {
-		fullURL := utils.JoinURLPath(s.config.EndpointConfig.BaseURL, rt.RouteConfig.Path)
-		gatewayURL := ""
-		if strings.TrimSpace(s.config.EndpointConfig.GatewayURL) != "" {
-			gatewayURL = utils.JoinURLPath(s.config.EndpointConfig.GatewayURL, rt.RouteConfig.Path)
-		}
-		hasBody := rt.RouteConfig.Method == "POST" || rt.RouteConfig.Method == "PUT" || rt.RouteConfig.Method == "PATCH"
-		var fu *FileUploadInfo
-		if rt.RouteConfig.MethodConfig.FileUpload != nil {
-			fu = &FileUploadInfo{
-				FieldName:    rt.RouteConfig.MethodConfig.FileUpload.FieldName,
-				AllowedTypes: rt.RouteConfig.MethodConfig.FileUpload.AllowedTypes,
-				MaxSize:      rt.RouteConfig.MethodConfig.FileUpload.MaxSize,
-			}
-		}
-		tools = append(tools, ToolInfo{
-			Name:             rt.Tool.Name,
-			Description:      rt.Tool.Description,
-			Method:           rt.RouteConfig.Method,
-			Path:             rt.RouteConfig.Path,
-			FullURL:          fullURL,
-			GatewayURL:       gatewayURL,
-			RouteDescription: rt.RouteConfig.Description,
-			Headers:          rt.RouteConfig.Headers,
-			Parameters:       rt.RouteConfig.Parameters,
-			QueryParams:      rt.RouteConfig.MethodConfig.QueryParams,
-			BodyFields:       rt.RouteConfig.MethodConfig.BodyFields,
-			FormFields:       rt.RouteConfig.MethodConfig.FormFields,
-			FileUpload:       fu,
-			HasRequestBody:   hasBody,
-			Enabled:          enabledMap[rt.RouteConfig.Path],
-		})
+		tools = append(tools, s.routeToToolInfo(rt, enabledMap))
 	}
 	return tools
+}
+
+// routeToToolInfo projects a parser RouteTool into the ToolInfo wire-shape
+// used by the admin UI. enabledMap is consulted for the per-path Enabled
+// flag; an empty map means the DB has no record for this service so the flag
+// stays false (the caller can choose how to interpret that).
+func (s *Server) routeToToolInfo(rt *parser.RouteTool, enabledMap map[string]bool) ToolInfo {
+	fullURL := utils.JoinURLPath(s.config.EndpointConfig.BaseURL, rt.RouteConfig.Path)
+	gatewayURL := ""
+	if strings.TrimSpace(s.config.EndpointConfig.GatewayURL) != "" {
+		gatewayURL = utils.JoinURLPath(s.config.EndpointConfig.GatewayURL, rt.RouteConfig.Path)
+	}
+	hasBody := rt.RouteConfig.Method == "POST" || rt.RouteConfig.Method == "PUT" || rt.RouteConfig.Method == "PATCH"
+	var fu *FileUploadInfo
+	if rt.RouteConfig.MethodConfig.FileUpload != nil {
+		fu = &FileUploadInfo{
+			FieldName:    rt.RouteConfig.MethodConfig.FileUpload.FieldName,
+			AllowedTypes: rt.RouteConfig.MethodConfig.FileUpload.AllowedTypes,
+			MaxSize:      rt.RouteConfig.MethodConfig.FileUpload.MaxSize,
+		}
+	}
+	return ToolInfo{
+		Name:             rt.Tool.Name,
+		Description:      rt.Tool.Description,
+		Method:           rt.RouteConfig.Method,
+		Path:             rt.RouteConfig.Path,
+		FullURL:          fullURL,
+		GatewayURL:       gatewayURL,
+		RouteDescription: rt.RouteConfig.Description,
+		Headers:          rt.RouteConfig.Headers,
+		Parameters:       rt.RouteConfig.Parameters,
+		QueryParams:      rt.RouteConfig.MethodConfig.QueryParams,
+		BodyFields:       rt.RouteConfig.MethodConfig.BodyFields,
+		FormFields:       rt.RouteConfig.MethodConfig.FormFields,
+		FileUpload:       fu,
+		HasRequestBody:   hasBody,
+		Enabled:          enabledMap[rt.RouteConfig.Path],
+	}
 }
 
 // loadPathEnabledMap returns the SwaggerPath rows for this server's service
