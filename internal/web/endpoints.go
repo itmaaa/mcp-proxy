@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strings"
 
 	"mcp-proxy/internal/config"
 	appModels "mcp-proxy/internal/models"
@@ -45,8 +44,12 @@ func RegisterEndpointsAPI(mux *http.ServeMux, cfg *config.Config, runtime Endpoi
 }
 
 func (api *EndpointsAPI) Register(mux *http.ServeMux) {
+	// Go 1.22+ ServeMux selects the most specific matching pattern, so the
+	// /enabled and /reload routes win over /{name} for those URLs.
 	mux.HandleFunc("/mcp/api/endpoints", api.collection)
-	mux.HandleFunc("/mcp/api/endpoints/", api.item)
+	mux.HandleFunc("/mcp/api/endpoints/{name}", api.item)
+	mux.HandleFunc("/mcp/api/endpoints/{name}/enabled", api.toggleEnabled)
+	mux.HandleFunc("/mcp/api/endpoints/{name}/reload", api.reload)
 }
 
 // validModes and validAuthTypes define allowed values
@@ -154,17 +157,9 @@ func (api *EndpointsAPI) collection(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *EndpointsAPI) item(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(r.URL.Path, "/mcp/api/endpoints/")
+	name := r.PathValue("name")
 	if name == "" {
 		writeBadRequest(w, "name required")
-		return
-	}
-	if strings.HasSuffix(name, "/enabled") {
-		api.toggleEnabled(w, r, strings.TrimSuffix(name, "/enabled"))
-		return
-	}
-	if strings.HasSuffix(name, "/reload") {
-		api.reload(w, r, strings.TrimSuffix(name, "/reload"))
 		return
 	}
 	switch r.Method {
@@ -219,9 +214,14 @@ func (api *EndpointsAPI) item(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (api *EndpointsAPI) toggleEnabled(w http.ResponseWriter, r *http.Request, name string) {
+func (api *EndpointsAPI) toggleEnabled(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
 		writeMethodNotAllowed(w)
+		return
+	}
+	name := r.PathValue("name")
+	if name == "" {
+		writeBadRequest(w, "name required")
 		return
 	}
 	var payload struct {
@@ -253,9 +253,14 @@ func (api *EndpointsAPI) toggleEnabled(w http.ResponseWriter, r *http.Request, n
 	utils.WriteJSON(w, map[string]any{"status": "ok", "enabled": ep.Enabled})
 }
 
-func (api *EndpointsAPI) reload(w http.ResponseWriter, r *http.Request, name string) {
+func (api *EndpointsAPI) reload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeMethodNotAllowed(w)
+		return
+	}
+	name := r.PathValue("name")
+	if name == "" {
+		writeBadRequest(w, "name required")
 		return
 	}
 	var ep appModels.Endpoint
