@@ -71,6 +71,20 @@ func (p *SwaggerParser) ParseReader(reader io.Reader) error {
 	return p.processOperations()
 }
 
+// supportedHTTPMethods lists the verbs we expand for each PathItem, in the
+// order they should be exposed as tools. Defined at package level so the slice
+// is allocated once instead of per path.
+var supportedHTTPMethods = []struct {
+	Method string
+	Get    func(*openapi3.PathItem) *openapi3.Operation
+}{
+	{"GET", func(p *openapi3.PathItem) *openapi3.Operation { return p.Get }},
+	{"POST", func(p *openapi3.PathItem) *openapi3.Operation { return p.Post }},
+	{"PUT", func(p *openapi3.PathItem) *openapi3.Operation { return p.Put }},
+	{"DELETE", func(p *openapi3.PathItem) *openapi3.Operation { return p.Delete }},
+	{"PATCH", func(p *openapi3.PathItem) *openapi3.Operation { return p.Patch }},
+}
+
 // processOperations iterates through every (path, method) pair in the parsed
 // spec, builds a RouteConfig + MCP tool for each one, and appends the result
 // to p.routeTools. Paths matched by shouldSkipPath are excluded.
@@ -79,26 +93,17 @@ func (p *SwaggerParser) processOperations() error {
 		if shouldSkipPath(path) {
 			continue
 		}
-		httpMethods := []struct {
-			Method    string
-			Operation *openapi3.Operation
-		}{
-			{"GET", pathItem.Get},
-			{"POST", pathItem.Post},
-			{"PUT", pathItem.Put},
-			{"DELETE", pathItem.Delete},
-			{"PATCH", pathItem.Patch},
-		}
-
-		for _, httpMethod := range httpMethods {
-			if httpMethod.Operation != nil {
-				routeConfig := p.createRouteConfig(path, httpMethod.Method, httpMethod.Operation)
-				tool := p.generateTool(routeConfig)
-				p.routeTools = append(p.routeTools, &RouteTool{
-					RouteConfig: routeConfig,
-					Tool:        tool,
-				})
+		for _, m := range supportedHTTPMethods {
+			op := m.Get(pathItem)
+			if op == nil {
+				continue
 			}
+			routeConfig := p.createRouteConfig(path, m.Method, op)
+			tool := p.generateTool(routeConfig)
+			p.routeTools = append(p.routeTools, &RouteTool{
+				RouteConfig: routeConfig,
+				Tool:        tool,
+			})
 		}
 	}
 
