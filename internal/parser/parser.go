@@ -254,6 +254,8 @@ func (p *SwaggerParser) convertOpenAPI2to3(data []byte, swaggerVersion interface
 	return convertedDoc, nil
 }
 
+// Init parses a Swagger/OpenAPI specification from a file
+//
 // Init parses a Swagger/OpenAPI specification, preferring a cached version in
 // the DB and falling back to a remote fetch (which is also persisted). After
 // parsing, on a fresh remote fetch we reconcile the swagger_paths table so the
@@ -266,6 +268,7 @@ func (p *SwaggerParser) Init(conf *cfg.InstanceConfig) error {
 	if err := p.detectAndParseOpenAPI(data); err != nil {
 		return err
 	}
+	// 初次远程获取后，将所有 paths 记录到 swagger_paths（默认不启用，已存在则不覆盖）
 	if remoteFetched {
 		p.syncSwaggerPaths(conf.EndpointConfig.Name)
 	}
@@ -276,9 +279,11 @@ func (p *SwaggerParser) Init(conf *cfg.InstanceConfig) error {
 // caller whether the bytes were just fetched from the remote (true) or served
 // from the DB cache (false).
 func (p *SwaggerParser) loadSwaggerData(conf *cfg.InstanceConfig) ([]byte, bool, error) {
+	// 1) 优先从数据库读取
 	if data := loadSwaggerFromDB(conf.EndpointConfig.Name); len(data) > 0 {
 		return data, false, nil
 	}
+	// 2) 数据库没有则远程拉取并入库
 	data, err := fetchAndPersistSwagger(conf)
 	if err != nil {
 		return nil, false, err
@@ -320,8 +325,10 @@ func persistSwaggerToDB(name string, data []byte) {
 	if db == nil {
 		return
 	}
+	// 确保表存在
 	_ = db.AutoMigrate(&appModels.SwaggerDoc{}, &appModels.SwaggerPath{})
 	doc := appModels.SwaggerDoc{Name: name, Content: string(data)}
+	// 基于 name 唯一索引进行 upsert
 	_ = db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "name"}},
 		DoUpdates: clause.AssignmentColumns([]string{"content", "updated_at"}),
@@ -338,23 +345,29 @@ func (p *SwaggerParser) syncSwaggerPaths(service string) {
 	}
 	_ = db.AutoMigrate(&appModels.SwaggerPath{})
 
+	// 1) 远程路径集合
 	remoteSet := collectRemotePaths(p.doc)
+	// 2) 当前数据库记录
 	existing := loadExistingPaths(db, service)
 
+	// 3) 计算新增与删除
 	addEntries, addPaths := diffNewPaths(service, remoteSet, existing)
 	delPaths := diffDeletedPaths(remoteSet, existing)
 
+	// 4) 执行新增
 	if len(addEntries) > 0 {
 		_ = db.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "service_name"}, {Name: "path"}},
 			DoNothing: true,
 		}).Create(&addEntries).Error
 	}
+	// 5) 执行删除
 	if len(delPaths) > 0 {
 		_ = db.Where("service_name = ? AND path IN ?", service, delPaths).
 			Delete(&appModels.SwaggerPath{}).Error
 	}
 
+	// 6) 日志变动详情
 	logger.Info("Synced swagger paths with remote",
 		zap.String("service", service),
 		zap.Int("added_count", len(addPaths)),
@@ -470,7 +483,7 @@ func shouldSkipPath(path string) bool {
 	return strings.HasPrefix(path, "/actuator")
 }
 
-// createRouteConfig creates a route configuration from a path and operation.
+// createRouteConfig creates a route configuration from a path and operation
 func (p *SwaggerParser) createRouteConfig(path, method string, operation *openapi3.Operation) *requester.RouteConfig {
 	routeConfig := &requester.RouteConfig{
 		Path:        path,
@@ -479,12 +492,15 @@ func (p *SwaggerParser) createRouteConfig(path, method string, operation *openap
 		Headers: map[string]string{
 			"Content-Type": "application/json",
 		},
+		// Add operation-specific configuration
 		MethodConfig: requester.MethodConfig{
+			// Add query parameters
 			QueryParams: extractQueryParams(operation),
 			BodyFields:  make([]requester.BodyFieldInfo, 0),
 		},
 	}
 
+	// Add operation-specific headers
 	if accept := firstResponseContentType(operation); accept != "" {
 		routeConfig.Headers["Accept"] = accept
 	}
@@ -501,9 +517,11 @@ func (p *SwaggerParser) createRouteConfig(path, method string, operation *openap
 // operationDescription picks the most informative human description for an
 // operation, preferring the longer Description and falling back to Summary.
 func operationDescription(op *openapi3.Operation) string {
+	// Add operation description if available
 	if op.Description != "" {
 		return op.Description
 	}
+	// Fallback to summary if description is not available
 	return op.Summary
 }
 
@@ -513,6 +531,7 @@ func firstResponseContentType(op *openapi3.Operation) string {
 	if op.Responses == nil {
 		return ""
 	}
+	// Get the first response's content type
 	for _, response := range op.Responses.Map() {
 		if response.Value == nil || response.Value.Content == nil {
 			continue

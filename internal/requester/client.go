@@ -88,6 +88,7 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 			zap.String("traceId", traceId),
 			zap.Int("status", resp.StatusCode),
 			zap.Any("headers", resp.Headers),
+			//zap.Int("body_size", len(resp.Body)),
 			zap.String("body", string(resp.Body)),
 			zap.Error(resp.Error),
 		)

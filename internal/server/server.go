@@ -163,6 +163,7 @@ func (s *Server) Info() ServerInfo {
 // ListTools 返回工具列表快照
 func (s *Server) ListTools() []ToolInfo {
 	routes := s.parser.GetRouteTools()
+	// 读取路径启用状态（按服务名+path），若 DB 不可用则全部为 false
 	enabledMap := s.loadPathEnabledMap()
 	tools := make([]ToolInfo, 0, len(routes))
 	for _, rt := range routes {
@@ -225,6 +226,7 @@ func (s *Server) setupTools() error {
 	}
 
 	routes := s.parser.GetRouteTools()
+	// 仅为启用状态的路径注册工具
 	enabledMap := s.loadPathEnabledMap()
 	for _, route := range routes {
 		// When the DB has any rows for this service we honor them: a path is
@@ -286,6 +288,7 @@ func (s *Server) newHTTPServer(base http.Handler) *http.Server {
 }
 
 func (s *Server) restartHTTP(mode string) {
+	// 将 handler 和新 server（先创建并赋值引用）
 	newSrv := s.newHTTPServer(s.newMCPHandler(mode))
 	old := s.httpSrv
 	s.httpSrv = newSrv
@@ -313,6 +316,8 @@ func (s *Server) ServeSSE(ctx context.Context) error {
 }
 
 func (s *Server) ServeHTTP(ctx context.Context) error {
+	//logger.Info("Starting HTTP server")
+	//将StreamableHTTPServer作为一个http.Handler挂载到另一个http server上，在这个路由器上方便扩展性
 	return s.serveHTTP(ctx, "HTTP")
 }
 
@@ -321,8 +326,10 @@ func (s *Server) serveHTTP(ctx context.Context, mode string) error {
 	// 保存引用，便于后续热重载
 	s.httpSrv = httpSrv
 
+	// Channel for server errors
 	errChan := make(chan error, 1)
 
+	// Start server in a goroutine
 	go func() {
 		logger.Info("HTTP Server start ListenAndServe",
 			zap.String("name", s.config.EndpointConfig.Name),
@@ -335,6 +342,7 @@ func (s *Server) serveHTTP(ctx context.Context, mode string) error {
 		}
 	}()
 
+	// Wait for context cancellation or server error
 	select {
 	case <-ctx.Done():
 		logger.Info("HTTP Server stop ListenAndServe",

@@ -10,7 +10,8 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// schemaToMCPOptions converts an OpenAPI schema to an MCP tool option.
+// schemaToMCPOptions converts an OpenAPI schema to MCP tool option
+//
 // Unknown / missing types fall back to a generic object so the LLM still sees
 // a parameter slot rather than nothing.
 func schemaToMCPOptions(schema *openapi3.SchemaRef, name string, required bool, doc *openapi3.T) mcp.ToolOption {
@@ -55,12 +56,14 @@ func requestBodyFallback(name string, required bool) mcp.ToolOption {
 // unknownTypeFallback builds a generic object option whose description warns
 // about the unknown type list, so the failure mode is observable in the tool
 // description rather than silent.
+//
+// Fallback to string with a warning in the description
 func unknownTypeFallback(schema *openapi3.SchemaRef, name string, baseOpts []mcp.PropertyOption) mcp.ToolOption {
 	opts := append(baseOpts,
 		mcp.Description(fmt.Sprintf(
 			"%s (unknown type: %v)",
 			schema.Value.Description,
-			schema.Value.Type.Slice(),
+			schema.Value.Type.Slice(), // show all allowed types
 		)),
 	)
 	return mcp.WithObject(name, opts...)
@@ -80,11 +83,13 @@ func createObjectOption(schema *openapi3.SchemaRef, name string, baseOpts []mcp.
 	if len(schema.Value.Properties) > 0 {
 		props := make(map[string]interface{}, len(schema.Value.Properties))
 		for propName, propSchema := range schema.Value.Properties {
+			// Convert each property schema to JSON schema format
 			props[propName] = propertyToJSONSchema(propSchema)
 		}
 		objOpts = append(objOpts, mcp.Properties(props))
 	}
 
+	// Add constraints for the object itself
 	if schema.Value.MaxProps != nil {
 		objOpts = append(objOpts, mcp.MaxProperties(int(*schema.Value.MaxProps)))
 	}
@@ -99,6 +104,7 @@ func createObjectOption(schema *openapi3.SchemaRef, name string, baseOpts []mcp.
 		}
 	}
 
+	// Add required fields list at the object level if there are any
 	if len(schema.Value.Required) > 0 {
 		objOpts = append(objOpts, func(m map[string]any) {
 			m["required"] = schema.Value.Required
@@ -122,6 +128,7 @@ func propertyToJSONSchema(propSchema *openapi3.SchemaRef) map[string]interface{}
 	if v.Description != "" {
 		out["description"] = v.Description
 	}
+	// Add other constraints based on type
 	switch {
 	case v.Type.Includes(openapi3.TypeString):
 		applyStringConstraints(out, v)

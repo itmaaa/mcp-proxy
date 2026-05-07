@@ -91,19 +91,22 @@ func (c *endpointRuntimeController) DeleteEndpoint(ctx context.Context, name str
 // createEndpointApp builds an fx.App for one MCP endpoint. The lifecycle hook
 // starts the server in a goroutine so all endpoint instances start in parallel.
 func createEndpointApp(cfg *config.InstanceConfig, reg *registry.ServerRegistry) (*fx.App, error) {
-	// STDIO mode must not write to console (it would interleave with protocol).
+	// Override disable_console setting if server mode is stdio
 	if cfg.Server.Mode == config.ServerModeSTDIO {
 		cfg.Logging.DisableConsole = true
 	}
 
+	// Create app with dependencies
 	var app *fx.App
 	app = fx.New(
 		fx.NopLogger,
 		parser.Module,
 		server.Module,
 		requester.Module,
+		// Config Provider
 		fx.Provide(func() *config.InstanceConfig { return cfg }),
 		fx.Provide(func() *config.EndpointConfig { return &cfg.EndpointConfig }),
+		// 注册到主进程的注册表
 		fx.Provide(func() *registry.ServerRegistry { return reg }),
 		fx.Invoke(func(lc fx.Lifecycle, srv *server.Server, r *registry.ServerRegistry) {
 			appCtx, cancel := context.WithCancel(context.Background())
@@ -118,6 +121,7 @@ func createEndpointApp(cfg *config.InstanceConfig, reg *registry.ServerRegistry)
 							zap.String("mode", string(cfg.Server.Mode)),
 							zap.Int("port", cfg.Server.Port))
 
+						// 加入注册表
 						r.AddOrReplace(srv, cfg, app)
 
 						if err := srv.Start(appCtx); err != nil {
