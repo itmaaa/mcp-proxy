@@ -271,19 +271,31 @@ func (s *Server) ReloadToolsFromDB() {
 	}
 }
 
-func (s *Server) restartHTTP(mode string) {
-	addr := fmt.Sprintf("%s:%d", s.config.Server.Host, s.config.Server.Port)
-	// 新 handler 和新 server（先创建并赋值引用）
-	var base http.Handler
+// addr returns the host:port string for the configured server.
+func (s *Server) addr() string {
+	return fmt.Sprintf("%s:%d", s.config.Server.Host, s.config.Server.Port)
+}
+
+// newMCPHandler builds the underlying MCP transport handler for the given mode
+// ("SSE" or "HTTP"). Other modes fall back to the streamable HTTP transport.
+func (s *Server) newMCPHandler(mode string) http.Handler {
 	if mode == "SSE" {
-		base = mcpserver.NewSSEServer(s.mcp)
-	} else {
-		base = mcpserver.NewStreamableHTTPServer(s.mcp)
+		return mcpserver.NewSSEServer(s.mcp)
 	}
-	newSrv := &http.Server{
-		Addr:    addr,
+	return mcpserver.NewStreamableHTTPServer(s.mcp)
+}
+
+// newHTTPServer wraps an MCP transport handler with the project HTTP middleware
+// chain and binds it to the configured address.
+func (s *Server) newHTTPServer(base http.Handler) *http.Server {
+	return &http.Server{
+		Addr:    s.addr(),
 		Handler: s.handler.CreateHTTPHandler(base),
 	}
+}
+
+func (s *Server) restartHTTP(mode string) {
+	newSrv := s.newHTTPServer(s.newMCPHandler(mode))
 	old := s.httpSrv
 	s.httpSrv = newSrv
 	// 再优雅关闭旧实例，释放端口
@@ -296,7 +308,7 @@ func (s *Server) restartHTTP(mode string) {
 		logger.Info("HTTP Server reload ListenAndServe",
 			zap.String("name", s.config.EndpointConfig.Name),
 			zap.String("mode", mode),
-			zap.String("address", addr),
+			zap.String("address", newSrv.Addr),
 		)
 		if err := newSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("server error after reload", zap.Error(err))
@@ -306,37 +318,25 @@ func (s *Server) restartHTTP(mode string) {
 
 func (s *Server) ServeSSE(ctx context.Context) error {
 	logger.Info("Starting SSE server")
-
-	sseServer := mcpserver.NewSSEServer(s.mcp)
-
-	return s.serveHTTP(ctx, sseServer, "SSE")
+	return s.serveHTTP(ctx, "SSE")
 }
 
 func (s *Server) ServeHTTP(ctx context.Context) error {
-	//logger.Info("Starting HTTP server")
-	httpServer := mcpserver.NewStreamableHTTPServer(s.mcp)
-	//将StreamableHTTPServer作为一个http.Handler挂载到另一个http server上，在这个路由器上方便扩展路由
-	return s.serveHTTP(ctx, httpServer, "HTTP")
+	return s.serveHTTP(ctx, "HTTP")
 }
 
-func (s *Server) serveHTTP(ctx context.Context, handler http.Handler, mode string) error {
-	addr := fmt.Sprintf("%s:%d", s.config.Server.Host, s.config.Server.Port)
-	httpSrv := &http.Server{
-		Addr:    addr,
-		Handler: s.handler.CreateHTTPHandler(handler),
-	}
+func (s *Server) serveHTTP(ctx context.Context, mode string) error {
+	httpSrv := s.newHTTPServer(s.newMCPHandler(mode))
 	// 保存引用，便于后续热重载
 	s.httpSrv = httpSrv
 
-	// Channel for server errors
 	errChan := make(chan error, 1)
 
-	// Start server in a goroutine
 	go func() {
 		logger.Info("HTTP Server start ListenAndServe",
 			zap.String("name", s.config.EndpointConfig.Name),
 			zap.String("mode", mode),
-			zap.String("address", addr),
+			zap.String("address", httpSrv.Addr),
 		)
 
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -344,13 +344,12 @@ func (s *Server) serveHTTP(ctx context.Context, handler http.Handler, mode strin
 		}
 	}()
 
-	// Wait for context cancellation or server error
 	select {
 	case <-ctx.Done():
 		logger.Info("HTTP Server stop ListenAndServe",
 			zap.String("name", s.config.EndpointConfig.Name),
 			zap.String("mode", mode),
-			zap.String("address", addr),
+			zap.String("address", httpSrv.Addr),
 		)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()

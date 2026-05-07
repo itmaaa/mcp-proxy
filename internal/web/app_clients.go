@@ -24,12 +24,9 @@ func RegisterAppClientsAPI(mux *http.ServeMux, cfg *config.Config) {
 	if mux == nil || cfg == nil || cfg.AppAuth == nil || !cfg.AppAuth.Enabled {
 		return
 	}
-	db := config.DB()
+	db := ensureDB(cfg)
 	if db == nil {
-		if _, err := config.InitGlobalDBFromConfig(cfg); err != nil {
-			return
-		}
-		db = config.DB()
+		return
 	}
 	_ = db.AutoMigrate(&appModels.AppClient{})
 	NewAppClientsAPI(db).Register(mux)
@@ -64,7 +61,6 @@ func (api *AppClientsAPI) collection(w http.ResponseWriter, r *http.Request) {
 			utils.WriteError(w, "invalid_request", "name is required", http.StatusBadRequest)
 			return
 		}
-		// Generate AppID and AppSecret
 		req.AppID = "app_" + uuid.New().String()[:8]
 		req.AppSecret = generateSecret()
 		req.Enabled = true
@@ -75,14 +71,14 @@ func (api *AppClientsAPI) collection(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSON(w, req)
 
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeMethodNotAllowed(w)
 	}
 }
 
 func (api *AppClientsAPI) item(w http.ResponseWriter, r *http.Request) {
 	idStr := strings.TrimPrefix(r.URL.Path, "/mcp/api/app-clients/")
 	if idStr == "" {
-		http.Error(w, "ID required", http.StatusBadRequest)
+		writeBadRequest(w, "ID required")
 		return
 	}
 
@@ -121,7 +117,6 @@ func (api *AppClientsAPI) item(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		// Update fields
 		if req.Name != "" {
 			client.Name = req.Name
 		}
@@ -144,7 +139,7 @@ func (api *AppClientsAPI) item(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeMethodNotAllowed(w)
 	}
 }
 

@@ -36,12 +36,9 @@ func RegisterEndpointsAPI(mux *http.ServeMux, cfg *config.Config, runtime Endpoi
 	if mux == nil || cfg == nil {
 		return
 	}
-	db := config.DB()
+	db := ensureDB(cfg)
 	if db == nil {
-		if _, err := config.InitGlobalDBFromConfig(cfg); err != nil {
-			return
-		}
-		db = config.DB()
+		return
 	}
 	_ = db.AutoMigrate(&appModels.Endpoint{})
 	NewEndpointsAPI(db, runtime).Register(mux)
@@ -68,69 +65,50 @@ func (api *EndpointsAPI) getNextPort(ctx context.Context) int {
 
 // validateEndpoint validates and sets defaults for endpoint fields
 func validateEndpoint(req *appModels.Endpoint) error {
-	// Required fields
 	if req.Name == "" {
 		return fmt.Errorf("name is required")
 	}
 	if req.BaseURL == "" {
 		return fmt.Errorf("base_url is required")
 	}
-
-	// Validate base_url format
 	if _, err := url.Parse(req.BaseURL); err != nil {
 		return fmt.Errorf("base_url is invalid: %v", err)
 	}
-
-	// Validate gateway_url format if provided
 	if req.GatewayURL != "" {
 		if _, err := url.Parse(req.GatewayURL); err != nil {
 			return fmt.Errorf("gateway_url is invalid: %v", err)
 		}
 	}
-
-	// Port validation
 	if req.Port == 0 {
 		return fmt.Errorf("port is required")
 	}
 	if req.Port < 1 || req.Port > 65535 {
 		return fmt.Errorf("port must be between 1 and 65535")
 	}
-
-	// Validate mode
 	if req.Mode == "" {
 		req.Mode = "http"
 	}
 	if !validModes[req.Mode] {
 		return fmt.Errorf("mode must be one of: http, sse, stdio")
 	}
-
-	// Validate auth_type
 	if req.AuthType == "" {
 		req.AuthType = "none"
 	}
 	if !validAuthTypes[req.AuthType] {
 		return fmt.Errorf("auth_type must be one of: none, basic, bearer, api_key")
 	}
-
-	// Set default host
 	if req.Host == "" {
 		req.Host = "0.0.0.0"
 	}
-
-	// Set default timeout
 	if req.Timeout == "" {
 		req.Timeout = "10s"
 	}
-	// Validate timeout format
 	if !timeoutPattern.MatchString(req.Timeout) {
 		return fmt.Errorf("timeout must be in format like 30s, 1m, 2h")
 	}
-
-	// Validate auth_config based on auth_type
 	if req.AuthType != "none" && req.AuthConfig == nil {
 		req.AuthConfig = make(map[string]string)
 	}
-
 	return nil
 }
 
@@ -139,49 +117,46 @@ func (api *EndpointsAPI) collection(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		var list []appModels.Endpoint
 		if err := api.DB.WithContext(r.Context()).Order("name asc").Find(&list).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
 		utils.WriteJSON(w, list)
 	case http.MethodPost:
 		req, enabledSet, err := decodeEndpointWithEnabledCheck(r.Body)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeBadRequest(w, err.Error())
 			return
 		}
-		// Auto-assign port if not provided
 		if req.Port == 0 {
 			req.Port = api.getNextPort(r.Context())
 		}
-		// Set default enabled if not explicitly set
 		if !enabledSet {
 			req.Enabled = true
 		}
-		// Validate and set defaults
 		if err := validateEndpoint(&req); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeBadRequest(w, err.Error())
 			return
 		}
 		if err := api.DB.WithContext(r.Context()).Save(&req).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
 		if req.Enabled && api.Runtime != nil {
 			if err := api.Runtime.SetEndpointEnabled(r.Context(), req.Name, true); err != nil {
-				http.Error(w, "saved but failed to start endpoint: "+err.Error(), http.StatusInternalServerError)
+				writeInternalError(w, "saved but failed to start endpoint: "+err.Error())
 				return
 			}
 		}
 		utils.WriteJSON(w, map[string]any{"status": "ok", "port": req.Port})
 	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeMethodNotAllowed(w)
 	}
 }
 
 func (api *EndpointsAPI) item(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/mcp/api/endpoints/")
 	if name == "" {
-		http.Error(w, "name required", http.StatusBadRequest)
+		writeBadRequest(w, "name required")
 		return
 	}
 	if strings.HasSuffix(name, "/enabled") {
@@ -196,84 +171,82 @@ func (api *EndpointsAPI) item(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		var ep appModels.Endpoint
 		if err := api.DB.WithContext(r.Context()).First(&ep, "name = ?", name).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeNotFound(w, err.Error())
 			return
 		}
 		utils.WriteJSON(w, ep)
 	case http.MethodPut:
 		req, enabledSet, err := decodeEndpointWithEnabledCheck(r.Body)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeBadRequest(w, err.Error())
 			return
 		}
 		var existing appModels.Endpoint
 		if err := api.DB.WithContext(r.Context()).First(&existing, "name = ?", name).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeNotFound(w, err.Error())
 			return
 		}
-		// Preserve port if not provided
 		if req.Port == 0 {
 			req.Port = existing.Port
 		}
-		// Preserve enabled when client did not send the field explicitly
 		if !enabledSet {
 			req.Enabled = existing.Enabled
 		}
 		if err := validateEndpoint(&req); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeBadRequest(w, err.Error())
 			return
 		}
 		req.CreatedAt = existing.CreatedAt
 		if err := api.DB.WithContext(r.Context()).Save(&req).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
 		utils.WriteJSON(w, map[string]string{"status": "ok"})
 	case http.MethodDelete:
 		if api.Runtime != nil {
 			if err := api.Runtime.DeleteEndpoint(r.Context(), name); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeInternalError(w, err.Error())
 				return
 			}
 		}
 		if err := api.DB.WithContext(r.Context()).Delete(&appModels.Endpoint{}, "name = ?", name).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
 		utils.WriteJSON(w, map[string]string{"status": "ok"})
 	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeMethodNotAllowed(w)
 	}
 }
 
 func (api *EndpointsAPI) toggleEnabled(w http.ResponseWriter, r *http.Request, name string) {
 	if r.Method != http.MethodPut {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeMethodNotAllowed(w)
 		return
 	}
 	var payload struct {
 		Enabled bool `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, "invalid json", http.StatusBadRequest)
+		writeBadRequest(w, "invalid json")
 		return
 	}
 	var ep appModels.Endpoint
 	if err := api.DB.WithContext(r.Context()).First(&ep, "name = ?", name).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		writeNotFound(w, err.Error())
 		return
 	}
 	previous := ep.Enabled
 	ep.Enabled = payload.Enabled
 	if err := api.DB.WithContext(r.Context()).Save(&ep).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err.Error())
 		return
 	}
 	if api.Runtime != nil {
 		if err := api.Runtime.SetEndpointEnabled(r.Context(), name, payload.Enabled); err != nil {
 			ep.Enabled = previous
 			_ = api.DB.WithContext(r.Context()).Save(&ep).Error
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
 	}
@@ -282,44 +255,33 @@ func (api *EndpointsAPI) toggleEnabled(w http.ResponseWriter, r *http.Request, n
 
 func (api *EndpointsAPI) reload(w http.ResponseWriter, r *http.Request, name string) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeMethodNotAllowed(w)
 		return
 	}
 	var ep appModels.Endpoint
 	if err := api.DB.WithContext(r.Context()).First(&ep, "name = ?", name).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		writeNotFound(w, err.Error())
 		return
 	}
 	if !ep.Enabled {
-		http.Error(w, "endpoint is disabled", http.StatusBadRequest)
+		writeBadRequest(w, "endpoint is disabled")
 		return
 	}
 	if err := api.DB.WithContext(r.Context()).Delete(&appModels.SwaggerDoc{}, "name = ?", name).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err.Error())
 		return
 	}
 	if api.Runtime != nil {
 		if err := api.Runtime.ReloadEndpoint(r.Context(), name); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
 	}
 	utils.WriteJSON(w, map[string]string{"status": "ok"})
 }
 
-func decodeEndpoint(body io.Reader) (appModels.Endpoint, error) {
-	data, err := io.ReadAll(body)
-	if err != nil {
-		return appModels.Endpoint{}, fmt.Errorf("failed to read request body")
-	}
-	var req appModels.Endpoint
-	if err := json.Unmarshal(data, &req); err != nil {
-		return appModels.Endpoint{}, fmt.Errorf("invalid json: %v", err)
-	}
-	return req, nil
-}
-
-// decodeEndpointWithEnabledCheck decodes endpoint and checks if "enabled" field was explicitly set
+// decodeEndpointWithEnabledCheck decodes endpoint and reports whether the
+// "enabled" field was explicitly present in the JSON payload.
 func decodeEndpointWithEnabledCheck(body io.Reader) (appModels.Endpoint, bool, error) {
 	data, err := io.ReadAll(body)
 	if err != nil {
@@ -329,7 +291,6 @@ func decodeEndpointWithEnabledCheck(body io.Reader) (appModels.Endpoint, bool, e
 	if err := json.Unmarshal(data, &req); err != nil {
 		return appModels.Endpoint{}, false, fmt.Errorf("invalid json: %v", err)
 	}
-	// Check if "enabled" field exists in raw JSON
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err == nil {
 		_, enabledSet := raw["enabled"]

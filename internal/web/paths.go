@@ -7,6 +7,7 @@ import (
 	"mcp-proxy/internal/config"
 	appModels "mcp-proxy/internal/models"
 	"mcp-proxy/internal/registry"
+	"mcp-proxy/internal/utils"
 )
 
 type PathsAPI struct {
@@ -17,12 +18,11 @@ func RegisterPathsAPI(mux *http.ServeMux, cfg *config.Config, reg *registry.Serv
 	if mux == nil || cfg == nil {
 		return
 	}
-	if config.DB() == nil {
-		if _, err := config.InitGlobalDBFromConfig(cfg); err != nil {
-			return
-		}
+	db := ensureDB(cfg)
+	if db == nil {
+		return
 	}
-	_ = config.DB().AutoMigrate(&appModels.SwaggerPath{})
+	_ = db.AutoMigrate(&appModels.SwaggerPath{})
 	api := &PathsAPI{reg: reg}
 	mux.HandleFunc("/mcp/api/paths", api.collection)
 }
@@ -32,7 +32,7 @@ func RegisterPathsAPI(mux *http.ServeMux, cfg *config.Config, reg *registry.Serv
 func (p *PathsAPI) collection(w http.ResponseWriter, r *http.Request) {
 	db := config.DB()
 	if db == nil {
-		http.Error(w, "db not ready", http.StatusServiceUnavailable)
+		writeServiceUnavailable(w, "db not ready")
 		return
 	}
 	switch r.Method {
@@ -44,10 +44,10 @@ func (p *PathsAPI) collection(w http.ResponseWriter, r *http.Request) {
 			q = q.Where("service_name = ?", service)
 		}
 		if err := q.Order("path asc").Find(&rows).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
-		_ = json.NewEncoder(w).Encode(rows)
+		utils.WriteJSON(w, rows)
 	case http.MethodPut:
 		var req struct {
 			ServiceName string `json:"service_name"`
@@ -55,27 +55,27 @@ func (p *PathsAPI) collection(w http.ResponseWriter, r *http.Request) {
 			Enabled     bool   `json:"enabled"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "invalid json", http.StatusBadRequest)
+			writeBadRequest(w, "invalid json")
 			return
 		}
 		if req.ServiceName == "" || req.Path == "" {
-			http.Error(w, "service_name and path are required", http.StatusBadRequest)
+			writeBadRequest(w, "service_name and path are required")
 			return
 		}
 		if err := db.Model(&appModels.SwaggerPath{}).
 			Where("service_name = ? AND path = ?", req.ServiceName, req.Path).
 			Update("enabled", req.Enabled).Error; err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err.Error())
 			return
 		}
-		// 触发对应服务的工具重载
+		// Trigger tools reload for the affected service
 		if p.reg != nil {
 			if e := p.reg.FindByService(req.ServiceName); e != nil && e.Server != nil {
 				e.Server.ReloadToolsFromDB()
 			}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+		utils.WriteJSON(w, map[string]any{"status": "ok"})
 	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeMethodNotAllowed(w)
 	}
 }
