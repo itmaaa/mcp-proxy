@@ -113,13 +113,18 @@ func (b *HTTPRequestBuilder) buildURL(path string, params map[string]interface{}
 	// utils.JoinURLPath normalises the boundary slash so a trailing '/' on
 	// baseURL plus a leading '/' on path don't produce '//' in the final URL.
 	url := utils.JoinURLPath(baseURL, path)
+	return replacePathParams(url, params)
+}
 
-	// Replace path parameters
+// replacePathParams substitutes "{key}" placeholders inside url with the
+// matching values from params. Non-matching params (e.g. body, file, query
+// fields) are simply ignored — the placeholder set comes from the URL, not
+// from params.
+func replacePathParams(url string, params map[string]interface{}) string {
 	for key, value := range params {
 		placeholder := fmt.Sprintf("{%s}", key)
 		url = strings.ReplaceAll(url, placeholder, fmt.Sprintf("%v", value))
 	}
-
 	return url
 }
 
