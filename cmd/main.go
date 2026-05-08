@@ -1,0 +1,128 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"mcp-proxy/config"
+	"mcp-proxy/endpoint"
+	"mcp-proxy/logger"
+	"mcp-proxy/registry"
+	"mcp-proxy/web"
+
+	"github.com/spf13/pflag"
+	"go.uber.org/zap"
+)
+
+const (
+	dashboardShutdownTimeout = 5 * time.Second
+	endpointShutdownTimeout  = 10 * time.Second
+	defaultDashboardHost     = "0.0.0.0"
+	defaultDashboardPort     = 18081
+)
+
+func main() {
+	// Initialize all command-line flags
+	// Early-parse only --version so it works even before config.Load registers other flags.
+	// We tolerate unknown flags here because --config is registered later inside config.Load.
+	showVersion := pflag.BoolP("version", "v", false, "Show version information")
+	pflag.CommandLine.ParseErrorsWhitelist.UnknownFlags = true
+	pflag.Parse()
+	pflag.CommandLine.ParseErrorsWhitelist.UnknownFlags = false
+	if *showVersion {
+		fmt.Println(config.GetVersionInfo())
+		os.Exit(0)
+	}
+
+	// Load configuration
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
+	}
+
+	// Initialize logger
+	if err := logger.InitLogger(&cfg.Logging); err != nil {
+		log.Fatalf("Failed to initialize logger: %v", err)
+	}
+
+	endpoint.StartAll()
+
+	logger.Info("MCP PROXY SERVER STARTED", zap.Int("FX APP NUMBERS:", len(registry.Global.List())))
+
+	// 启动主进程 HTTP 服务，提供聚合接口
+	dashboardSrv := startDashboardServer()
+
+	// 等待中断信号
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	<-sigCh
+
+	// 优雅关闭聚合服务
+	{
+		ctx, cancel := context.WithTimeout(context.Background(), dashboardShutdownTimeout)
+		defer cancel()
+		_ = dashboardSrv.Shutdown(ctx)
+	}
+
+	// 优雅关闭所有应用（各自内部会关闭其 HTTP/SSE/STDIO 服务）
+	for i, entry := range registry.Global.List() {
+		if entry == nil || entry.App == nil {
+			continue
+		}
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), endpointShutdownTimeout)
+		defer cancel()
+
+		if err := entry.App.Stop(shutdownCtx); err != nil {
+			logger.Error("关闭 FX 应用失败",
+				zap.Int("index", i),
+				zap.Error(err))
+		}
+	}
+
+	logger.Warn("MCP PROXY SERVER EXITED")
+}
+
+// 启动主进程 HTTP 服务，暴露聚合接口
+func startDashboardServer() *http.Server {
+	host := config.Cfg.Server.Host
+	if host == "" {
+		host = defaultDashboardHost
+	}
+	port := config.Cfg.Server.Port
+	if port == 0 {
+		port = defaultDashboardPort
+	}
+	addr := fmt.Sprintf("%s:%d", host, port)
+
+	mux := http.NewServeMux()
+	web.RegisterEndpointsAPI(mux)
+	web.RegisterToolsAPI(mux)
+	web.RegisterAppClientsAPI(mux)
+	web.RegisterServersAPI(mux)
+	web.RegisterWebAssets(mux)
+
+	// Register auth token route if AppAuth is enabled
+	web.RegisterAuthTokenAPI(mux)
+
+	httpSrv := &http.Server{
+		Addr:    addr,
+		Handler: mux,
+	}
+
+	go func() {
+		logger.Info("Dashboard server started",
+			zap.String("addr", addr),
+			zap.String("endpoint", "/mcp/servers"))
+		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error("Dashboard server error", zap.Error(err))
+		}
+	}()
+
+	return httpSrv
+}

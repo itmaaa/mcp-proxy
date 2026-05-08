@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>MCP Proxy - Servers</title>
+	<link rel="icon" href="data:," />
+	<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+	<style>
+		body { font-family: -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; margin: 0; padding: 0; background: #0b1020; color: #e5e7eb; font-size: 14px; }
+		header { padding: 16px 24px; background: #0f172a; border-bottom: 1px solid #1f2937; position: sticky; top: 0; z-index: 10; }
+		h1 { font-size: 18px; margin: 0; }
+		main { padding: 20px 24px; max-width: 1360px; margin: 0 auto; }
+		.split { display: grid; grid-template-columns: 420px 1fr; gap: 18px; }
+		@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+		.sidebar { border: 1px solid #1f2937; border-radius: 12px; overflow: hidden; background: #0f172a; }
+		.sidebar-header { padding: 12px; border-bottom: 1px solid #1f2937; display: flex; align-items: center; gap: 8px; }
+		.sidebar-list { max-height: calc(100vh - 220px); overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+		.sidebar-list::-webkit-scrollbar { width: 0; height: 0; display: none; }
+		.sidebar-item { padding: 12px; border-top: 1px solid #1f2937; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+		.sidebar-item:first-child { border-top: none; }
+		.sidebar-item:hover { background: #0b1220; }
+		.sidebar-item.active { background: #111827; }
+		.dot { width: 8px; height: 8px; border-radius: 999px; background: #60a5fa; }
+		.item-main { display: flex; gap: 8px; }
+		.item-texts { min-width: 0; }
+		.item-actions { display: flex; gap: 6px; align-items: center; }
+		.endpoint-actions { display: grid; grid-template-columns: repeat(2, minmax(52px, 1fr)); gap: 6px; align-content: start; min-width: 120px; }
+		.endpoint-actions .action { width: 100%; text-align: center; }
+		.action { background: #1f2937; border: 1px solid #334155; color: #e5e7eb; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+		.action:disabled { opacity: .6; cursor: default; }
+		.action-edit { background: #1e3a5f; border-color: #31557f; }
+		.action-toggle { background: #274d3f; border-color: #356457; }
+		.action-toggle-off { background: #5c4518; border-color: #7a5b22; }
+		.action-reload { background: #4c356f; border-color: #67488f; }
+		.action-delete { background: #6a2b2b; border-color: #8b3a3a; }
+		.item-brief { margin-top: 2px; font-size: 12px; color: #9ca3af; }
+		.col-head { padding: 12px 14px; border-bottom: 1px solid #1f2937; color: #f3f4f6; font-size: 16px; font-weight: 700; letter-spacing: .2px; }
+		.toolbar { display: flex; gap: 12px; margin-bottom: 16px; }
+		.input { background: #0f172a; border: 1px solid #1f2937; border-radius: 8px; padding: 8px 12px; color: #e5e7eb; outline: none; width: 320px; }
+		.btn { background: #1f2937; border: 1px solid #334155; border-radius: 8px; color: #e5e7eb; padding: 8px 12px; cursor: pointer; }
+		.btn:disabled { opacity: .6; cursor: default; }
+
+		.list { border: 1px solid #1f2937; border-radius: 12px; overflow: hidden; background: #0f172a; }
+		.item { border-top: 1px solid #1f2937; }
+		.item:first-child { border-top: none; }
+		.item-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
+		.item-header:hover { background: #0b1220; }
+		.caret { width: 10px; height: 10px; border-right: 2px solid #93c5fd; border-bottom: 2px solid #93c5fd; transform: rotate(-45deg); transition: transform .2s ease; }
+		.caret.open { transform: rotate(45deg); }
+		.title { font-size: 18px; font-weight: 600; color: #f3f4f6; }
+		.meta { margin-left: auto; display: flex; align-items: center; gap: 10px; color: #9ca3af; font-size: 13px; }
+		.tag { background: #0b1220; border: 1px solid #1f2937; padding: 2px 8px; border-radius: 999px; }
+		.kv { margin: 6px 0 0 24px; padding: 0 0 10px 0; list-style: none; color: #9ca3af; font-size: 13px; }
+		.kv li { margin: 2px 0; }
+
+		.panel { background: #0b1220; border-top: 1px dashed #1f2937; padding: 14px 16px 18px 40px; }
+		.tools { display: flex; flex-direction: column; gap: 12px; }
+		.tool { position: relative; display: flex; flex-direction: column; gap: 8px; border: 1px solid #1f2937; border-radius: 12px; padding: 12px 14px; background: #0b1228; }
+		.tool-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+		.tool-title { font-weight: 600; color: #f3f4f6; }
+		.tool-path { width: 100%; margin-top: 2px; }
+		.badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 9999px; color: #e5e7eb; border: 1px solid #1f2937; }
+		.badge-on { background: #166534; }
+		.badge-off { background: #3f3f46; color: #a1a1aa; border-color: #27272a; }
+		.tool.disabled { opacity: .55; }
+		.toggle-enable { position: absolute; top: 10px; right: 12px; }
+		.badge-get { background: #14532d; }
+		.badge-post { background: #1d4ed8; }
+		.badge-put { background: #9a3412; }
+		.badge-patch { background: #6d28d9; }
+		.badge-delete { background: #991b1b; }
+		.code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; background: #0b1220; padding: 2px 6px; border-radius: 6px; word-break: break-all; overflow-wrap: anywhere; }
+		.small { font-size: 13px; color: #9ca3af; }
+		.right { margin-left: auto; color: #9ca3af; }
+		a { color: #93c5fd; text-decoration: none; }
+		a:hover { text-decoration: underline; }
+		footer { padding: 16px 24px; color: #6b7280; font-size: 12px; }
+
+		.tool-details { display: grid; grid-template-columns: 1fr; gap: 6px; }
+		@media (min-width: 900px) {
+			.tool-details { grid-template-columns: 1fr 1fr; }
+		}
+		.detail { background: #0b1220; border: 1px solid #1f2937; border-radius: 8px; padding: 8px 10px; }
+		.detail-wide { grid-column: 1 / -1; }
+		.detail-label { color: #9ca3af; font-size: 12px; margin-bottom: 4px; }
+		.list-inline { display: inline; }
+		.list-inline .code { margin-right: 6px; }
+		.params-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+		.params-table th,
+		.params-table td { text-align: left; padding: 6px 8px; border: 1px solid #1f2937; }
+		.params-table th { color: #cbd5e1; background: #111827; font-weight: 600; }
+		.params-table td { color: #e5e7eb; background: #0b1220; }
+
+		/* endpoints sidebar quick-add (可选) */
+		.input-sm { background: #0f172a; border: 1px solid #1f2937; border-radius: 6px; padding: 6px 8px; color: #e5e7eb; outline: none; width: 100%; }
+		.btn-sm { background: #1f2937; border: 1px solid #334155; border-radius: 8px; color: #e5e7eb; padding: 6px 10px; cursor: pointer; }
+		.btn-sm:disabled { opacity: .6; cursor: default; }
+		.form { padding: 10px 12px; border-bottom: 1px solid #1f2937; }
+		.form-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+		.label { font-size: 12px; color: #9ca3af; margin-bottom: 4px; }
+		.textarea { background: #0f172a; border: 1px solid #1f2937; border-radius: 6px; padding: 6px 8px; color: #e5e7eb; outline: none; width: 100%; min-height: 72px; }
+		.servers-scroll { max-height: calc(100vh - 220px); overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+		.servers-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
+	</style>
+	</head>
+<body>
+	<header>
+		<h1>MCP Proxy - Servers</h1>
+	</header>
+	<main id="app">
+		<div class="split">
+			<!-- 左侧：Endpoints 列表 -->
+			<div class="sidebar">
+				<div class="col-head">Endpoints</div>
+				<div class="sidebar-header" style="gap:6px;">
+					<input class="input-sm" placeholder="搜索 endpoint..." v-model.trim="epQuery" @input="applyEpFilter" style="flex:1" />
+					<button class="btn-sm" @click="openCreate">新建</button>
+				</div>
+				<div v-if="epNotice" class="small" style="padding:8px 12px;border-bottom:1px solid #1f2937;">{{ epNotice }}</div>
+				<div class="sidebar-list">
+					<div class="sidebar-item" v-for="e in filteredEndpoints" :key="e.name" :class="{active: e.name===selectedName}" @click="selectEndpoint(e.name)">
+						<div class="item-main">
+							<div class="dot"></div>
+							<div class="item-texts">
+								<div class="title" style="font-size:16px">{{ e.name }}</div>
+								<div class="item-brief">{{ (e.mode||'').toUpperCase() }} · {{ e.host }}:{{ e.port }}</div>
+								<div class="item-brief">BaseURL: <span class="code">{{ e.base_url }}</span></div>
+								<div class="item-brief" v-if="e.gateway_url">GatewayURL: <span class="code">{{ e.gateway_url }}</span></div>
+								<div class="item-brief">DocPath: <span class="code">{{ e.doc_path }}</span></div>
+							</div>
+						</div>
+						<div class="item-actions endpoint-actions" @click.stop>
+							<button class="action action-edit" @click="openEdit(e)">编辑</button>
+							<button class="action" :class="e.enabled ? 'action-toggle' : 'action-toggle-off'" @click="toggleEndpointEnabled(e)" :disabled="isEndpointBusy(e.name, 'toggle')">{{ isEndpointBusy(e.name, 'toggle') ? '处理中' : (e.enabled ? '启用' : '禁用') }}</button>
+							<button class="action action-reload" @click="reloadEndpoint(e)" :disabled="!e.enabled || isEndpointBusy(e.name, 'reload')">{{ isEndpointBusy(e.name, 'reload') ? '重载中' : '重载' }}</button>
+							<button class="action action-delete" @click="confirmDelete(e)">删除</button>
+						</div>
+					</div>
+					<div v-if="filteredEndpoints.length===0" class="small" style="padding:10px 12px;">暂无 Endpoint</div>
+				</div>
+			</div>
+
+			<!-- 右侧：Server 详情（匹配所选 endpoint 的 name） -->
+			<div>
+				<div class="col-head" style="display:flex;align-items:center;gap:10px;">
+					<div>Servers</div>
+					<div class="small" style="margin-left:auto">筛选工具</div>
+				</div>
+				<div class="toolbar">
+					<input class="input" placeholder="过滤 tools（按名称/路径/描述）..." v-model.trim="query" />
+				</div>
+
+				<div v-if="loading" class="small">Loading...</div>
+				<div v-else-if="error" class="small">加载失败: {{ error }}</div>
+				<div v-else class="servers-scroll" id="servers-scroll">
+					<div class="list">
+						<div class="item" v-for="(srv, i) in servers" :key="srv.endpoint_name" :id="'srv-'+i">
+							<div class="item-header" @click="toggle(i)">
+								<div class="caret" :class="{ open: isOpen(i) }"></div>
+								<div class="title">{{ srv.endpoint_name || srv.server_name }}</div>
+								<div class="meta">
+									<span class="tag">Mode: {{ (srv.mode || '').toUpperCase() }}</span>
+									<span class="tag">Port: {{ srv.port }}</span>
+									<span class="tag">Tools: {{ (srv.tools || []).length }}</span>
+								</div>
+							</div>
+							<ul class="kv">
+								<li>Host: <span class="code">{{ srv.host || '' }}</span></li>
+								<li>Version: <span class="code">{{ srv.endpoint_version || '' }}</span></li>
+								<li>BaseURL: <span class="code">{{ srv.base_url || '' }}</span></li>
+								<li v-if="srv.gateway_url">GatewayURL: <span class="code">{{ srv.gateway_url }}</span></li>
+								<li>DocPath: <span class="code">{{ srv.doc_path || '' }}</span></li>
+							</ul>
+							<div class="panel" v-show="isOpen(i)">
+								<div v-if="!Array.isArray(filterToolsFor(srv)) || filterToolsFor(srv).length === 0" class="small">无匹配工具</div>
+								<div v-else class="tools">
+									<div class="tool" v-for="(t, j) in filterToolsFor(srv)" :key="j" :class="{disabled: !t.enabled}">
+										<span class="badge toggle-enable" :class="t.enabled ? 'badge-on' : 'badge-off'" style="cursor:pointer" @click.stop="togglePath(srv.endpoint_name, t.path, !t.enabled)">
+											{{ t.enabled ? '启用' : '禁用' }}
+										</span>
+										<div class="tool-head">
+											<span class="badge" :class="badgeClass(t.method)">{{ (t.method || 'N/A').toUpperCase() }}</span>
+											<span class="tool-title">{{ t.name || '(unnamed tool)' }}</span>
+										</div>
+										<div class="small tool-path">
+											Path: <span class="code">{{ t.path || '' }}</span><span v-if="toolSummary(t)" style="margin-left:8px">{{ toolSummary(t) }}</span>
+										</div>
+										<div class="small tool-path" v-if="toolGatewayURL(srv, t)">
+											RequestURL:
+											<a :href="toolGatewayURL(srv, t)" target="_blank" rel="noreferrer" class="code">{{ toolGatewayURL(srv, t) }}</a>
+										</div>
+
+										<div class="tool-details">
+											<div class="detail detail-wide" v-if="t.headers && Object.keys(t.headers).length">
+												<div class="detail-label">Headers</div>
+												<div>
+													<div v-for="(v,k) in t.headers" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
+												</div>
+											</div>
+											<div class="detail detail-wide" v-if="Array.isArray(t.query_params) && t.query_params.length">
+												<div class="detail-label">Query Params</div>
+												<table class="params-table">
+													<thead>
+														<tr>
+															<th>Name</th>
+															<th>注释</th>
+														</tr>
+													</thead>
+													<tbody>
+														<tr v-for="(q, qi) in t.query_params" :key="qi">
+															<td><span class="code">{{ q.name }}</span></td>
+															<td>{{ q.description || '-' }}</td>
+														</tr>
+													</tbody>
+												</table>
+											</div>
+											<div class="detail" v-if="Array.isArray(t.body_fields) && t.body_fields.length">
+												<div class="detail-label">Request Body</div>
+												<table class="params-table">
+													<thead>
+														<tr>
+															<th>Name</th>
+															<th>Type</th>
+															<th>Required</th>
+															<th>注释</th>
+														</tr>
+													</thead>
+													<tbody>
+														<tr v-for="(field, fi) in t.body_fields" :key="fi">
+															<td><span class="code">{{ field.name }}</span></td>
+															<td>{{ field.type || '-' }}</td>
+															<td>{{ field.required ? '是' : '否' }}</td>
+															<td>{{ field.description || '-' }}</td>
+														</tr>
+													</tbody>
+												</table>
+											</div>
+											<div class="detail" v-if="Array.isArray(t.form_fields) && t.form_fields.length">
+												<div class="detail-label">Form Fields</div>
+												<div class="list-inline">
+													<span class="code" v-for="(f, fi) in t.form_fields" :key="fi">{{ f }}</span>
+												</div>
+											</div>
+											<div class="detail" v-if="t.parameters && Object.keys(t.parameters).length">
+												<div class="detail-label">Parameters</div>
+												<div>
+													<div v-for="(v,k) in t.parameters" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
+												</div>
+											</div>
+											<div class="detail" v-if="t.file_upload">
+												<div class="detail-label">File Upload</div>
+												<div class="small">Field: <span class="code">{{ t.file_upload.field_name || '' }}</span></div>
+												<div class="small" v-if="Array.isArray(t.file_upload.allowed_types) && t.file_upload.allowed_types.length">Types:
+													<span class="code" v-for="(tp, ti) in t.file_upload.allowed_types" :key="ti">{{ tp }}</span>
+												</div>
+												<div class="small">MaxSize: <span class="code">{{ String(t.file_upload.max_size||0) }}</span> bytes</div>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- 弹窗（放在 #app 内部，确保 Vue 生效） -->
+		<div v-if="modalVisible" id="modal-root" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);">
+			<div style="width:680px;max-width:94vw;background:#0f172a;border:1px solid #1f2937;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.4);">
+				<div style="padding:14px 16px;border-bottom:1px solid #1f2937;display:flex;align-items:center;gap:8px;">
+					<div class="title">{{ modalMode==='create' ? '新建 Endpoint' : '编辑 Endpoint' }}</div>
+					<div class="right"><button class="action" @click="closeModal">关闭</button></div>
+				</div>
+				<div style="padding:14px 16px;">
+					<div class="form-grid" style="grid-template-columns: repeat(2, minmax(0,1fr));">
+						<div>
+							<div class="label">Name</div>
+							<input class="input-sm" v-model.trim="modalForm.name" :disabled="modalMode==='edit'" />
+						</div>
+						<div>
+							<div class="label">Version</div>
+							<input class="input-sm" v-model.trim="modalForm.version" />
+						</div>
+						<div>
+							<div class="label">Mode (http/sse/stdio)</div>
+							<input class="input-sm" v-model.trim="modalForm.mode" />
+						</div>
+						<div>
+							<div class="label">Port</div>
+							<input class="input-sm" type="number" v-model.number="modalForm.port" />
+						</div>
+						<div>
+							<div class="label">Host</div>
+							<input class="input-sm" v-model.trim="modalForm.host" />
+						</div>
+						<div>
+							<div class="label">Timeout</div>
+							<input class="input-sm" v-model.trim="modalForm.timeout" />
+						</div>
+						<div style="grid-column: 1 / -1;">
+							<div class="label">BaseURL</div>
+							<input class="input-sm" style="width:100%" v-model.trim="modalForm.base_url" />
+						</div>
+						<div style="grid-column: 1 / -1;">
+							<div class="label">GatewayURL</div>
+							<input class="input-sm" style="width:100%" v-model.trim="modalForm.gateway_url" />
+						</div>
+						<div style="grid-column: 1 / -1;">
+							<div class="label">DocPath</div>
+							<input class="input-sm" style="width:100%" v-model.trim="modalForm.doc_path" />
+						</div>
+						<div>
+							<div class="label">AuthType</div>
+							<select class="input-sm" v-model="modalForm.auth_type" @change="onAuthTypeChange">
+								<option value="">none (无鉴权)</option>
+								<option value="basic">basic (Basic Auth)</option>
+								<option value="bearer">bearer (Bearer Token)</option>
+								<option value="api_key">api_key (API Key)</option>
+							</select>
+						</div>
+						<div>
+							<div class="label">Headers(JSON)</div>
+							<textarea class="textarea" v-model="modalForm.headers_json" placeholder='{"X-Api-Key":"xxx"}'></textarea>
+						</div>
+						<div style="grid-column: 1 / -1;" v-if="modalForm.auth_type">
+							<div class="label">AuthConfig(JSON)</div>
+							<textarea class="textarea" v-model="modalForm.auth_config_json"></textarea>
+						</div>
+					</div>
+					<div class="small" style="color:#fca5a5; margin-top:6px;" v-if="modalError">{{ modalError }}</div>
+				</div>
+				<div style="padding:12px 16px; border-top:1px solid #1f2937; display:flex; gap:8px; justify-content:flex-end;">
+					<button class="action" @click="closeModal">取消</button>
+					<button class="action" @click="saveModal">保存</button>
+				</div>
+			</div>
+		</div>
+	</main>
+	<footer></footer>
+	<script>
+	const { createApp } = Vue;
+	createApp({
+		data() {
+			return {
+				servers: [], loading: true, error: '',
+				endpoints: [], epError: '',
+				selectedName: '',
+				epQuery: '',
+				query: '',
+				openSet: new Set([0]),
+				endpointActionBusy: {},
+				epNotice: '',
+				// 弹窗状态
+				modalVisible: false,
+				modalMode: 'create',
+				modalForm: { name:'', enabled:true, version:'', mode:'http', port:0, host:'', timeout:'', base_url:'', gateway_url:'', doc_path:'', auth_type:'', headers_json:'{}', auth_config_json:'{}' },
+			prevAuthType: '',
+				prevAuthConfig: '',
+				modalError: ''
+			};
+		},
+		computed: {
+			filteredEndpoints() {
+				const q = (this.epQuery || '').toLowerCase();
+				if (!q) return this.endpoints;
+				return this.endpoints.filter(e =>
+					[e.name, e.host, e.base_url, e.gateway_url, e.doc_path].filter(Boolean)
+						.some(v => String(v).toLowerCase().includes(q))
+				);
+			},
+		},
+		mounted() { this.loadAll(); },
+		methods: {
+			// 计算下一个可用 port
+			getNextPort() {
+				if (!this.endpoints || !this.endpoints.length) return 8001;
+				const maxPort = Math.max(...this.endpoints.map(e => e.port || 0).filter(p => p > 0));
+				return maxPort > 0 ? maxPort + 1 : 8001;
+			},
+			// 校验 URL 格式
+			isValidUrl(str) {
+				try { new URL(str); return true; } catch(e) { return false; }
+			},
+			// 校验 timeout 格式
+			isValidTimeout(str) {
+				return /^\d+[smh]?$/.test(str);
+			},
+			// 表单校验
+			validateForm() {
+				if (!this.modalForm.name) return 'name 必填';
+				if (!this.modalForm.base_url) return 'base_url 必填';
+				if (!this.isValidUrl(this.modalForm.base_url)) return 'base_url 格式无效';
+				if (this.modalForm.gateway_url && !this.isValidUrl(this.modalForm.gateway_url)) return 'gateway_url 格式无效';
+				if (this.modalForm.port && (this.modalForm.port < 1 || this.modalForm.port > 65535)) return 'port 必须在 1-65535 之间';
+				const mode = (this.modalForm.mode || 'http').toLowerCase();
+				if (!['http', 'sse', 'stdio'].includes(mode)) return 'mode 必须是 http/sse/stdio';
+				if (this.modalForm.timeout && !this.isValidTimeout(this.modalForm.timeout)) return 'timeout 格式无效，如 10s, 1m, 2h';
+				// JSON 校验
+				try { JSON.parse(this.modalForm.headers_json || '{}'); } catch(e) { return 'Headers JSON 无效'; }
+				try { JSON.parse(this.modalForm.auth_config_json || '{}'); } catch(e) { return 'AuthConfig JSON 无效'; }
+				return null;
+			},
+			onAuthTypeChange() {
+				const oldType = this.prevAuthType;
+				const newType = this.modalForm.auth_type;
+				// 只有切换到不同类型时才重置，切换回原来的类型保留已有值
+				if (newType !== oldType) {
+					if (!newType) {
+						this.modalForm.auth_config_json = "{}";
+					} else if (newType === "basic") {
+						this.modalForm.auth_config_json = "{\"username\":\"\",\"password\":\"\"}";
+					} else if (newType === "bearer") {
+						this.modalForm.auth_config_json = "{\"token\":\"\"}";
+					} else if (newType === "api_key") {
+						// api_key 模式不设置默认 header 值，让用户自行填写
+						this.modalForm.auth_config_json = "{\"key\":\"\",\"header\":\"\"}";
+					}
+					// 只有新建模式下才更新 prevAuthType，编辑模式下保持原值用于恢复
+					if (this.modalMode === 'create') {
+						this.prevAuthType = newType;
+					}
+				} else if (newType && this.prevAuthConfig) {
+					// 切换回原来的类型，恢复之前保存的值
+					this.modalForm.auth_config_json = this.prevAuthConfig;
+				}
+			},
+			filterToolsFor(srv) {
+				if (!srv || !Array.isArray(srv.tools)) return [];
+				const q = (this.query || '').toLowerCase();
+				// 先过滤
+				let arr = srv.tools.filter(t =>
+					[t.name, t.path, this.toolGatewayURL(srv, t), t.gateway_url, t.full_url, t.description, t.route_description]
+						.filter(Boolean).some(v => String(v).toLowerCase().includes(q))
+				);
+				// 启用优先排序（启用在前，禁用在后）；同类内按 path 排序
+				arr = arr.slice().sort((a,b) => {
+					if (!!b.enabled !== !!a.enabled) return (b.enabled?1:0) - (a.enabled?1:0);
+					return String(a.path||'').localeCompare(String(b.path||''));
+				});
+				return arr;
+			},
+			async loadAll() {
+				this.loading = true; this.error = ''; this.epError = '';
+				try {
+					const [srvRes, epRes] = await Promise.all([
+						fetch('/mcp/servers', { headers: { 'Accept': 'application/json' } }),
+						fetch('/mcp/api/endpoints', { headers: { 'Accept': 'application/json' } })
+					]);
+					if (!srvRes.ok) throw new Error('Servers HTTP ' + srvRes.status);
+					if (!epRes.ok) throw new Error('Endpoints HTTP ' + epRes.status);
+					this.servers = await srvRes.json();
+					this.endpoints = await epRes.json();
+					// 默认全部展开
+					this.openSet = new Set(this.servers.map((_, i) => i));
+				if (!this.selectedName && this.endpoints.length > 0) {
+					this.selectedName = this.endpoints[0].name;
+					}
+				} catch (e) {
+					this.error = e.message || String(e);
+				} finally {
+					this.loading = false;
+				}
+			},
+			badgeClass(method) {
+				const m = (method || '').toUpperCase();
+				if (m === 'GET') return 'badge badge-get';
+				if (m === 'POST') return 'badge badge-post';
+				if (m === 'PUT') return 'badge badge-put';
+				if (m === 'PATCH') return 'badge badge-patch';
+				if (m === 'DELETE') return 'badge badge-delete';
+				return 'badge';
+			},
+			toolSummary(tool) {
+				if (!tool) return '';
+				const routeDesc = String(tool.route_description || '').trim();
+				let desc = '';
+				if (routeDesc) {
+					desc = routeDesc;
+				} else {
+					const raw = String(tool.description || '').replace(/\r\n/g, '\n').trim();
+					if (!raw) return '';
+					const lines = raw.split('\n').map(v => v.trim()).filter(Boolean);
+					if (lines.length === 0) return '';
+					if (lines.length === 1) {
+						desc = lines[0];
+					} else {
+						const firstLine = lines[0].replace(/\s+/g, ' ').trim();
+						const method = String(tool.method || '').trim().toUpperCase();
+						const path = String(tool.path || '').trim();
+						desc = firstLine === `${method} ${path}`.trim()
+							? lines.slice(1).join(' ')
+							: lines.join(' ');
+					}
+				}
+				return desc ? `Desc: ${desc}` : '';
+			},
+			joinURLPath(base, path) {
+				const b = String(base || '').trim();
+				const p = String(path || '').trim();
+				if (!b) return p;
+				if (!p) return b;
+				return b.replace(/\/+$/, '') + '/' + p.replace(/^\/+/, '');
+			},
+			findEndpointByName(name) {
+				return (this.endpoints || []).find(e => e && e.name === name) || null;
+			},
+			toolBaseURL(srv) {
+				const endpoint = this.findEndpointByName((srv && srv.endpoint_name) || '');
+				return String((endpoint && endpoint.gateway_url) || ((srv && srv.gateway_url) || '') || (srv && srv.base_url) || '').trim();
+			},
+			toolGatewayURL(srv, tool) {
+				if (!tool) return '';
+				return this.joinURLPath(this.toolBaseURL(srv), tool.path || '');
+			},
+			async togglePath(service, path, enabled) {
+				try {
+					const res = await fetch('/mcp/api/tools', {
+						method: 'PUT',
+						headers: {'Content-Type': 'application/json'},
+						body: JSON.stringify({ service_name: service, path, enabled })
+					});
+					if (!res.ok) throw new Error('HTTP '+res.status);
+					// 本地状态同步
+					const s = this.servers.find(x => x.endpoint_name === service);
+					if (s && Array.isArray(s.tools)) {
+						const tt = s.tools.find(x => x.path === path);
+						if (tt) tt.enabled = enabled;
+					}
+				} catch (e) {
+					alert('切换失败: '+(e.message||e));
+				}
+			},
+			selectEndpoint(name) {
+				this.selectedName = name;
+				// 定位对应 server：展开该 server，其他折叠
+				const idx = this.servers.findIndex(s => s.endpoint_name === name);
+				this.openSet = idx >= 0 ? new Set([idx]) : new Set();
+				// 只滚动右侧 servers 容器，避免左侧跟随滚动
+				if (idx >= 0) {
+					this.$nextTick(() => {
+						const el = document.getElementById('srv-'+idx);
+						const container = document.getElementById('servers-scroll');
+						if (el && container) {
+							const cRect = container.getBoundingClientRect();
+							const eRect = el.getBoundingClientRect();
+							const delta = eRect.top - cRect.top;
+							const top = container.scrollTop + delta - 8;
+							container.scrollTo({ top, behavior: 'smooth' });
+						}
+					});
+				}
+			},
+			applyEpFilter() {
+				// 仅触发重新计算 filteredEndpoints
+			},
+			isEndpointBusy(name, action) {
+				return !!this.endpointActionBusy[`${name}:${action}`];
+			},
+			setEndpointBusy(name, action, busy) {
+				const key = `${name}:${action}`;
+				this.endpointActionBusy = { ...this.endpointActionBusy, [key]: busy };
+			},
+			setEndpointNotice(message) {
+				this.epNotice = message;
+			},
+			clearEndpointNoticeLater() {
+				const current = this.epNotice;
+				setTimeout(() => {
+					if (this.epNotice === current) this.epNotice = '';
+				}, 2500);
+			},
+			async runEndpointAction(name, action, pendingText, successText, fn) {
+				if (!name || this.isEndpointBusy(name, action)) return false;
+				this.setEndpointBusy(name, action, true);
+				this.setEndpointNotice(pendingText);
+				try {
+					await fn();
+					this.setEndpointNotice(successText);
+					this.clearEndpointNoticeLater();
+					return true;
+				} catch (e) {
+					const msg = e && e.message ? e.message : String(e);
+					this.setEndpointNotice(`${successText.replace('成功', '失败')}: ${msg}`);
+					throw e;
+				} finally {
+					this.setEndpointBusy(name, action, false);
+				}
+			},
+			toggle(i) {
+				if (this.openSet.has(i)) this.openSet.delete(i); else this.openSet.add(i);
+				this.openSet = new Set(this.openSet);
+			},
+			isOpen(i) { return this.openSet.has(i); },
+			toggleAll(open) { /* 单个 server 展开/收起，占位 */ },
+			openCreate() {
+				this.modalMode = 'create';
+				// 设置默认值，port 自动计算
+				const nextPort = this.getNextPort();
+				this.modalForm = {
+					name: '', enabled: true, version: '',
+					mode: 'http', port: nextPort, host: '0.0.0.0', timeout: '10s',
+					base_url: '', gateway_url: '', doc_path: '',
+					auth_type: '', headers_json: '{}', auth_config_json: '{}'
+				};
+				this.prevAuthType = '';
+				this.prevAuthConfig = '';
+				this.modalError = '';
+				this.modalVisible = true;
+			},
+			openEdit(e) {
+				this.modalMode = 'edit';
+				this.modalForm = {
+					name: e.name, enabled: e.enabled !== false, version: e.version || '', mode: e.mode || 'http', port: e.port || 0, host: e.host || '',
+					timeout: e.timeout || '', base_url: e.base_url || '', gateway_url: e.gateway_url || '', doc_path: e.doc_path || '', auth_type: e.auth_type || '',
+					headers_json: JSON.stringify(e.headers||{}, null, 2), auth_config_json: JSON.stringify(e.auth_config||{}, null, 2)
+				};
+				this.prevAuthType = e.auth_type || ''; // 同步当前 auth_type，用于判断是否切换
+				this.prevAuthConfig = JSON.stringify(e.auth_config||{}, null, 2); // 保存原始 auth_config
+				this.modalError = '';
+				this.modalVisible = true;
+			},
+			closeModal(){ this.modalVisible = false; },
+			async saveModal() {
+				this.modalError = '';
+				// 使用统一校验方法
+				const validateErr = this.validateForm();
+				if (validateErr) { this.modalError = validateErr; return; }
+				let headers = {}, authc = {};
+				try { headers = JSON.parse(this.modalForm.headers_json || '{}'); } catch(e) { this.modalError = 'Headers JSON 无效'; return; }
+				try { authc = JSON.parse(this.modalForm.auth_config_json || '{}'); } catch(e) { this.modalError = 'AuthConfig JSON 无效'; return; }
+				const body = {
+					name: this.modalForm.name, enabled: this.modalForm.enabled, version: this.modalForm.version,
+					mode: this.modalForm.mode || 'http', port: this.modalForm.port, host: this.modalForm.host || '0.0.0.0', timeout: this.modalForm.timeout || '10s',
+					base_url: this.modalForm.base_url, gateway_url: this.modalForm.gateway_url, doc_path: this.modalForm.doc_path,
+					auth_type: this.modalForm.auth_type || '', headers: headers, auth_config: authc
+				};
+				const method = this.modalMode === 'create' ? 'POST' : 'PUT';
+				const url = this.modalMode === 'create' ? '/mcp/api/endpoints' : `/mcp/api/endpoints/${encodeURIComponent(this.modalForm.name)}`;
+				const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+				if (!res.ok) {
+					const errText = await res.text();
+					this.modalError = '保存失败: ' + (errText || 'HTTP ' + res.status);
+					return;
+				}
+				await this.loadAll();
+				this.selectedName = this.modalForm.name;
+				this.modalVisible = false;
+			},
+			async reloadEndpoint(e) {
+				if (!e || !e.name) return;
+				try {
+					await this.runEndpointAction(
+						e.name,
+						'reload',
+						`正在重载 ${e.name}...`,
+						`重载 ${e.name} 成功`,
+						async () => {
+							const res = await fetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/reload`, { method: 'POST' });
+							if (!res.ok) throw new Error('HTTP '+res.status);
+							await this.loadAll();
+							this.selectEndpoint(e.name);
+						}
+					);
+				} catch (e) {
+					alert('重载失败: ' + (e.message || e));
+				}
+			},
+			async toggleEndpointEnabled(e) {
+				if (!e || !e.name) return;
+				const nextEnabled = !e.enabled;
+				const targetLabel = nextEnabled ? '启用' : '禁用';
+				try {
+					await this.runEndpointAction(
+						e.name,
+						'toggle',
+						`正在${targetLabel} ${e.name}...`,
+						`${targetLabel} ${e.name} 成功`,
+						async () => {
+							const res = await fetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/enabled`, {
+								method: 'PUT',
+								headers: { 'Content-Type': 'application/json' },
+								body: JSON.stringify({ enabled: nextEnabled })
+							});
+							if (!res.ok) throw new Error('HTTP '+res.status);
+							if (!nextEnabled) {
+								this.servers = this.servers.filter(s => s.endpoint_name !== e.name);
+							}
+							await this.loadAll();
+							if (nextEnabled) {
+								this.selectEndpoint(e.name);
+								return
+							}
+							if (!this.servers.some(s => s.endpoint_name === this.selectedName)) {
+								this.selectedName = this.endpoints.length ? this.endpoints[0].name : '';
+							}
+						}
+					);
+				} catch (e) {
+					alert(`${targetLabel}失败: ` + (e.message || e));
+				}
+			},
+			async confirmDelete(e) {
+				if (!confirm(`确认删除 ${e.name} ?`)) return;
+				if (!confirm(`再次确认，删除 ${e.name} 将不可恢复。是否继续？`)) return;
+				const res = await fetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}`, { method: 'DELETE' });
+				if (!res.ok) { alert('删除失败: HTTP '+res.status); return; }
+				await this.loadAll();
+				if (this.endpoints.length) {
+					this.selectedName = this.endpoints[0].name;
+					this.selectEndpoint(this.selectedName);
+				} else {
+					this.selectedName = '';
+				}
+			}
+		}
+	}).mount('#app');
+	</script>
+</body>
+</html>
+
+

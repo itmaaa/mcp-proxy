@@ -1,0 +1,12 @@
+{
+  "name": "test-bug5-auto-port",
+  "host": "0.0.0.0",
+  "mode": "http",
+  "enabled": true,
+  "version": "1.0.0",
+  "base_url": "http://127.0.0.1:18900",
+  "gateway_url": "http://127.0.0.1:18900",
+  "doc_path": "/openapi.json",
+  "auth_type": "",
+  "timeout": "30s"
+}

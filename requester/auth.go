@@ -1,0 +1,51 @@
+package requester
+
+import (
+	"fmt"
+	"net/http"
+
+	"mcp-proxy/config"
+)
+
+// AuthManager handles request authentication
+type AuthManager interface {
+	ApplyAuth(req *http.Request) error
+}
+
+// HTTPAuthManager implements the AuthManager interface
+type HTTPAuthManager struct {
+	authType   config.AuthType
+	authConfig map[string]string
+}
+
+// NewHTTPAuthManager creates a new HTTPAuthManager
+func NewHTTPAuthManager(cfg *config.InstanceConfig) *HTTPAuthManager {
+	return &HTTPAuthManager{
+		authType:   cfg.Endpoint.AuthType,
+		authConfig: cfg.Endpoint.AuthConfig,
+	}
+}
+
+// ApplyAuth adds authentication to the request
+func (a *HTTPAuthManager) ApplyAuth(req *http.Request) error {
+	switch a.authType {
+	case config.AuthTypeNone:
+		return nil
+	case config.AuthTypeBasic:
+		username := a.authConfig["username"]
+		password := a.authConfig["password"]
+		req.SetBasicAuth(username, password)
+	case config.AuthTypeBearer:
+		token := a.authConfig["token"]
+		req.Header.Set("Authorization", "Bearer "+token)
+	case config.AuthTypeAPIKey:
+		key := a.authConfig["key"]
+		header := a.authConfig["header"]
+		if header != "" {
+			req.Header.Set(header, key)
+		}
+	default:
+		return fmt.Errorf("unsupported auth type: %s", a.authType)
+	}
+	return nil
+}

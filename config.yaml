@@ -2,32 +2,6 @@ server:
   name: "MCP Proxy"
   version: "1.0.0"
 
-#endpoint:
-#    - name: catalog
-#      version: "1.0"
-#      mode: http
-#      port: 9000
-#      host: "127.0.0.1"
-#      timeout: 3s
-#      base_url: "http://catalog.example.com"
-#      doc_path: "/swagger/doc.json"
-#      auth_type: "api_key"
-#      auth_config:
-#        header: "Authorization"
-#        key: "REDACTED"
-#    - name: billing
-#      version: "2.0"
-#      mode: http
-#      port: 9002
-#      host: "0.0.0.0"
-#      timeout: 3s
-#      base_url: "http://billing.example.com"
-#      doc_path: "/apispec.json"
-#      auth_type: "api_key"
-#      auth_config:
-#        header: "X-Api-Key"
-#        key: "billing_default_key"
-
 logging:
   level: "info"
   format: "json"
@@ -48,6 +22,6 @@ db:
   port: 3306
   user: "root"
   password:
-  database: "auto_mcp"
+  database: "mcp_proxy"
   params: "parseTime=true&charset=utf8mb4&collation=utf8mb4_unicode_ci"
 
