@@ -37,16 +37,21 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 		return nil, fmt.Errorf("route config is nil")
 	}
 
-	// 构造排除集，避免 path 参数被同名地塞进 query string（path 已经在
-	// URL 模板里消费过了）。OpenAPI 允许 POST/PUT/PATCH 也带 query
-	// 参数（例如 ?confirm=true），因此 query 拼接对所有方法都启用。
-	pathKeys := make(map[string]struct{}, len(b.routeConfig.Parameters.PathParams))
+	// 构造排除集：path 参数已经在 URL 模板里消费过，header 参数稍后单独
+	// 注入到 HTTP 请求头里，二者都不应该再出现在 query string 中。
+	// OpenAPI 允许 POST/PUT/PATCH 也带 query 参数（例如 ?confirm=true），
+	// 因此 query 拼接对所有方法启用。
+	skipKeys := make(map[string]struct{},
+		len(b.routeConfig.Parameters.PathParams)+len(b.routeConfig.Parameters.HeaderParams))
 	for _, p := range b.routeConfig.Parameters.PathParams {
-		pathKeys[p.Name] = struct{}{}
+		skipKeys[p.Name] = struct{}{}
+	}
+	for _, h := range b.routeConfig.Parameters.HeaderParams {
+		skipKeys[h.Name] = struct{}{}
 	}
 
 	rawURL := b.buildURL(b.routeConfig.Path, params)
-	rawURL = addQueryParams(rawURL, params, pathKeys)
+	rawURL = addQueryParams(rawURL, params, skipKeys)
 
 	// Create request body
 	body, contentType, err := createRequestBody(b.routeConfig, params)
@@ -75,6 +80,16 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 	}
 	if contentType != "" {
 		httpReq.Header.Set("Content-Type", contentType)
+	}
+
+	// 把 OpenAPI in:header 参数从 tool arguments 里搬到真正的 HTTP 请求头。
+	// 这里在固定 Headers 之后、Auth 之前执行，调用方传入的 header 值优先级
+	// 高于 endpoint/route 的固定 header，但仍允许 Auth 阶段覆盖（例如自动
+	// 注入 Authorization）。
+	for _, h := range b.routeConfig.Parameters.HeaderParams {
+		if v, ok := params[h.Name]; ok && v != nil {
+			httpReq.Header.Set(h.Name, scalarToString(v))
+		}
 	}
 
 	// Apply authentication
