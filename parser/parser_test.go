@@ -11,39 +11,90 @@ import (
 	"mcp-proxy/requester"
 )
 
-func TestExtractPathParams(t *testing.T) {
+func TestExtractInParams_PathOnly(t *testing.T) {
 	tests := []struct {
-		name     string
-		path     string
-		expected []requester.PathParamInfo
+		name      string
+		path      string
+		wantNames []string
 	}{
-		{
-			name:     "empty path",
-			path:     "",
-			expected: nil,
-		},
-		{
-			name:     "path with no params",
-			path:     "/api/users",
-			expected: nil,
-		},
-		{
-			name:     "path with one param",
-			path:     "/api/users/{id}",
-			expected: []requester.PathParamInfo{{Name: "id"}},
-		},
-		{
-			name:     "path with multiple params",
-			path:     "/api/users/{id}/posts/{postId}",
-			expected: []requester.PathParamInfo{{Name: "id"}, {Name: "postId"}},
-		},
+		{name: "empty path", path: "", wantNames: []string{}},
+		{name: "path with no params", path: "/api/users", wantNames: []string{}},
+		{name: "single param", path: "/api/users/{id}", wantNames: []string{"id"}},
+		{name: "multiple params keep template order", path: "/api/users/{id}/posts/{postId}", wantNames: []string{"id", "postId"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := extractPathParams(tt.path)
-			assert.Equal(t, tt.expected, result)
+			op := &openapi3.Operation{}
+			pathParams, query, header := extractInParams(tt.path, op)
+			assert.Empty(t, query, "no query params expected when spec is empty")
+			assert.Empty(t, header, "no header params expected when spec is empty")
+
+			gotNames := make([]string, 0, len(pathParams))
+			for _, p := range pathParams {
+				gotNames = append(gotNames, p.Name)
+				assert.True(t, p.Required, "path params are always required")
+				assert.Equal(t, "string", p.Type, "fallback type when no schema in spec")
+			}
+			assert.Equal(t, tt.wantNames, gotNames)
 		})
+	}
+}
+
+func TestExtractInParams_Mixed(t *testing.T) {
+	op := &openapi3.Operation{
+		Parameters: openapi3.Parameters{
+			{Value: &openapi3.Parameter{
+				Name: "id", In: "path", Description: "user id",
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}}},
+			}},
+			{Value: &openapi3.Parameter{
+				Name: "detail", In: "query", Description: "detail level", Required: false,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}}},
+			}},
+			{Value: &openapi3.Parameter{
+				Name: "limit", In: "query", Required: true,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"integer"}}},
+			}},
+			{Value: &openapi3.Parameter{
+				Name: "ids", In: "query",
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+					Type:  &openapi3.Types{"array"},
+					Items: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"integer"}}},
+				}},
+			}},
+			{Value: &openapi3.Parameter{
+				Name: "X-Trace-Id", In: "header", Required: true,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}}},
+			}},
+		},
+	}
+
+	pathParams, queryParams, headerParams := extractInParams("/users/{id}", op)
+
+	if assert.Len(t, pathParams, 1) {
+		assert.Equal(t, "id", pathParams[0].Name)
+		assert.Equal(t, "user id", pathParams[0].Description)
+		assert.True(t, pathParams[0].Required)
+		assert.Equal(t, "string", pathParams[0].Type)
+	}
+
+	assert.Len(t, queryParams, 3)
+	byName := map[string]requester.QueryParamInfo{}
+	for _, q := range queryParams {
+		byName[q.Name] = q
+	}
+	assert.Equal(t, "string", byName["detail"].Type)
+	assert.False(t, byName["detail"].Required)
+	assert.Equal(t, "integer", byName["limit"].Type)
+	assert.True(t, byName["limit"].Required)
+	assert.Equal(t, "array", byName["ids"].Type)
+	assert.Equal(t, "integer", byName["ids"].ItemsType)
+
+	if assert.Len(t, headerParams, 1) {
+		assert.Equal(t, "X-Trace-Id", headerParams[0].Name)
+		assert.True(t, headerParams[0].Required)
+		assert.Equal(t, "string", headerParams[0].Type)
 	}
 }
 
