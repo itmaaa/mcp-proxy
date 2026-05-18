@@ -17,6 +17,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"mcp-proxy/config"
@@ -35,14 +36,17 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 	if b.routeConfig == nil {
 		return nil, fmt.Errorf("route config is nil")
 	}
-	// Build URL
-	url := b.buildURL(b.routeConfig.Path, params)
 
-	// Add query parameters for GET requests
-	if b.routeConfig.Method == "GET" {
-		url = addQueryParams(url, params)
-		//url = addQueryParamsUnEncode(url, params)
+	// 构造排除集，避免 path 参数被同名地塞进 query string（path 已经在
+	// URL 模板里消费过了）。OpenAPI 允许 POST/PUT/PATCH 也带 query
+	// 参数（例如 ?confirm=true），因此 query 拼接对所有方法都启用。
+	pathKeys := make(map[string]struct{}, len(b.routeConfig.Parameters.PathParams))
+	for _, p := range b.routeConfig.Parameters.PathParams {
+		pathKeys[p.Name] = struct{}{}
 	}
+
+	rawURL := b.buildURL(b.routeConfig.Path, params)
+	rawURL = addQueryParams(rawURL, params, pathKeys)
 
 	// Create request body
 	body, contentType, err := createRequestBody(b.routeConfig, params)
@@ -60,7 +64,7 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 	}
 
 	// Create the HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, b.routeConfig.Method, url, body)
+	httpReq, err := http.NewRequestWithContext(ctx, b.routeConfig.Method, rawURL, body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create HTTP request: %w", err)
 	}
@@ -79,7 +83,7 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 	}
 
 	return &Request{
-		URL:         url,
+		URL:         rawURL,
 		Method:      b.routeConfig.Method,
 		Body:        body,
 		Headers:     headers,
@@ -93,19 +97,33 @@ func (b *HTTPRequestBuilder) buildURL(path string, params map[string]interface{}
 	if strings.TrimSpace(b.endpointCfg.GatewayURL) != "" {
 		baseURL = b.endpointCfg.GatewayURL
 	}
-	url := utils.JoinURLPath(baseURL, path)
-	return replacePathParams(url, params)
+	u := utils.JoinURLPath(baseURL, path)
+	return replacePathParams(u, params)
 }
 
-func replacePathParams(url string, params map[string]interface{}) string {
+// replacePathParams 把 URL 模板里的 {name} 占位符替换成 params[name] 的值，
+// 并对值做 path-segment 级别的 URL 编码（空格→%20，/→%2F 等）。
+//
+// 每个 path 参数语义上是单一 segment，因此即使值里含 `/`，也应该编码而不是
+// 解释成子路径。
+func replacePathParams(rawURL string, params map[string]interface{}) string {
 	for key, value := range params {
 		placeholder := fmt.Sprintf("{%s}", key)
-		url = strings.ReplaceAll(url, placeholder, fmt.Sprintf("%v", value))
+		if !strings.Contains(rawURL, placeholder) {
+			continue
+		}
+		encoded := url.PathEscape(fmt.Sprintf("%v", value))
+		rawURL = strings.ReplaceAll(rawURL, placeholder, encoded)
 	}
-	return url
+	return rawURL
 }
 
-func addQueryParams(baseURL string, params map[string]interface{}) string {
+// addQueryParams 把 params 里非 body/file/path 的字段拼成 query string。
+//   - skipKeys 用于排除已经在 URL path 模板里消费过的 key，避免 path 参数被
+//     重复塞进 query。
+//   - 数组类型按 OpenAPI 默认风格 form+explode 输出（?ids=1&ids=2&ids=3），
+//     而不是 Go 默认的 `[1 2 3]` 字面量。
+func addQueryParams(baseURL string, params map[string]interface{}, skipKeys map[string]struct{}) string {
 	u, err := url.Parse(baseURL)
 	if err != nil {
 		return baseURL
@@ -113,39 +131,66 @@ func addQueryParams(baseURL string, params map[string]interface{}) string {
 
 	q := u.Query()
 	for key, value := range params {
-		// Skip body and file parameters
 		if key == "body" || key == "file" {
 			continue
 		}
-		q.Set(key, fmt.Sprintf("%v", value))
+		if _, skip := skipKeys[key]; skip {
+			continue
+		}
+		appendQueryValue(q, key, value)
 	}
 	u.RawQuery = q.Encode()
 
 	return u.String()
 }
 
-func addQueryParamsUnEncode(baseURL string, params map[string]interface{}) string {
-	u, err := url.Parse(baseURL)
-	if err != nil {
-		return baseURL
-	}
-
-	// 手动构建查询字符串，不进行编码
-	var queryParts []string
-	for key, value := range params {
-		// Skip body and file parameters
-		if key == "body" || key == "file" {
-			continue
+// appendQueryValue 处理标量与数组：标量直接 Set，数组按 form+explode 多次 Add。
+func appendQueryValue(q url.Values, key string, value interface{}) {
+	switch v := value.(type) {
+	case []interface{}:
+		for _, item := range v {
+			q.Add(key, scalarToString(item))
 		}
-		// 直接拼接，不进行 URL 编码
-		queryParts = append(queryParts, fmt.Sprintf("%s=%v", key, value))
+	case []string:
+		for _, item := range v {
+			q.Add(key, item)
+		}
+	case []int:
+		for _, item := range v {
+			q.Add(key, strconv.Itoa(item))
+		}
+	case []int64:
+		for _, item := range v {
+			q.Add(key, strconv.FormatInt(item, 10))
+		}
+	case []float64:
+		for _, item := range v {
+			q.Add(key, strconv.FormatFloat(item, 'f', -1, 64))
+		}
+	default:
+		q.Set(key, scalarToString(v))
 	}
+}
 
-	if len(queryParts) > 0 {
-		u.RawQuery = strings.Join(queryParts, "&")
+// scalarToString 给标量值生成稳定的 string 表示。对 float64 用 -1 精度保留
+// 整数显示形式（10 而不是 10.0），对其他类型用 fmt.Sprint。
+func scalarToString(v interface{}) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case bool:
+		return strconv.FormatBool(x)
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	default:
+		return fmt.Sprintf("%v", v)
 	}
-
-	return u.String()
 }
 
 func createRequestBody(routeConfig *RouteConfig, params map[string]interface{}) (io.Reader, string, error) {
