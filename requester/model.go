@@ -55,6 +55,10 @@ type Params struct {
 	// Pre-built MCP tool option for the request body
 	BodyOpt mcp.ToolOption `json:"-"`
 
+	// BodyRequired mirrors OpenAPI RequestBody.Required and lets the builder
+	// reject tool calls that omit the body argument before hitting upstream.
+	BodyRequired bool `json:"body_required,omitempty"`
+
 	// For multipart/form-data
 	FormFields []string `json:"form_fields,omitempty"`
 

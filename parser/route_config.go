@@ -43,6 +43,7 @@ func createRouteConfig(path, method string, operation *openapi3.Operation) *requ
 			/*BodyFields 是拍平给人看的（UI 上的 tool 卡片），只能知道"有哪些字段、什么类型"。而 schemaToMCPOptions 保留原始 Schema 的完整结构，把它翻译成 MCP 的 mcp.WithObject / mcp.WithString 等选项，告诉 LLM 请求体应该长什么样——嵌套对象、数组元素类型、约束条件都需要原始 Schema 才能还原。能还原。*/
 			routeConfig.Parameters.BodyFields = extractBodyFields(schemaRef)
 			routeConfig.Parameters.BodyOpt = schemaToMCPOptions(schemaRef, "body", operation.RequestBody.Value.Required)
+			routeConfig.Parameters.BodyRequired = operation.RequestBody.Value.Required
 		}
 	}
 

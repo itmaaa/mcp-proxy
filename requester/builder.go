@@ -37,6 +37,13 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 		return nil, fmt.Errorf("route config is nil")
 	}
 
+	// 在动手拼请求前先校验所有 OpenAPI 标注为 required 的参数都出现在 tool
+	// arguments 里。这样错误能在 proxy 边界 fail-fast，避免向上游发出注定
+	// 失败的空请求。
+	if err := validateRequiredParams(b.routeConfig, params); err != nil {
+		return nil, err
+	}
+
 	// 构造排除集：path 参数已经在 URL 模板里消费过，header 参数稍后单独
 	// 注入到 HTTP 请求头里，二者都不应该再出现在 query string 中。
 	// OpenAPI 允许 POST/PUT/PATCH 也带 query 参数（例如 ?confirm=true），
@@ -114,6 +121,51 @@ func (b *HTTPRequestBuilder) buildURL(path string, params map[string]interface{}
 	}
 	u := utils.JoinURLPath(baseURL, path)
 	return replacePathParams(u, params)
+}
+
+// validateRequiredParams 检查 OpenAPI 标了 required=true 的所有参数
+// (path / query / header / body) 是否都出现在 tool arguments 里。任何缺失
+// 都汇总成单条错误返回，方便调用方一次看到全部问题。
+//
+// "已提供" 的判定：key 存在 && 值非 nil && （若为 string）非空串。空串视为
+// 缺失，因为 OpenAPI required 的语义是"必须提供有意义的值"。
+func validateRequiredParams(rc *RouteConfig, params map[string]interface{}) error {
+	var missing []string
+	for _, p := range rc.Parameters.PathParams {
+		if p.Required && !isProvided(params, p.Name) {
+			missing = append(missing, "path."+p.Name)
+		}
+	}
+	for _, q := range rc.Parameters.QueryParams {
+		if q.Required && !isProvided(params, q.Name) {
+			missing = append(missing, "query."+q.Name)
+		}
+	}
+	for _, h := range rc.Parameters.HeaderParams {
+		if h.Required && !isProvided(params, h.Name) {
+			missing = append(missing, "header."+h.Name)
+		}
+	}
+	if rc.Parameters.BodyRequired && !isProvided(params, "body") {
+		missing = append(missing, "body")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("missing required parameter(s): %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// isProvided reports whether a tool argument is considered present for the
+// purposes of required-parameter validation.
+func isProvided(params map[string]interface{}, key string) bool {
+	v, ok := params[key]
+	if !ok || v == nil {
+		return false
+	}
+	if s, ok := v.(string); ok && s == "" {
+		return false
+	}
+	return true
 }
 
 // replacePathParams 把 URL 模板里的 {name} 占位符替换成 params[name] 的值，
