@@ -43,8 +43,11 @@ type Params struct {
 	// For path parameters
 	PathParams []PathParamInfo `json:"path_params,omitempty"`
 
-	// For GET requests
+	// For URL query string parameters
 	QueryParams []QueryParamInfo `json:"query_params,omitempty"`
+
+	// For OpenAPI in:header parameters (injected into outbound request headers)
+	HeaderParams []HeaderParamInfo `json:"header_params,omitempty"`
 
 	// For JSON request bodies
 	BodyFields []BodyFieldInfo `json:"body_fields,omitempty"`
@@ -60,15 +63,39 @@ type Params struct {
 }
 
 // PathParamInfo holds path parameter metadata for display and request building.
+//
+// Type is the JSON-Schema primary type (string|integer|number|boolean) read
+// from the OpenAPI spec; an empty Type falls back to string. Path parameters
+// are always required by OpenAPI semantics, but Required is kept explicit so
+// downstream code does not need to special-case the location.
 type PathParamInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+	Type        string `json:"type,omitempty"`
 }
 
 // QueryParamInfo holds query parameter metadata for display and request building.
+//
+// Type is the JSON-Schema primary type; ItemsType is set when Type=="array"
+// and carries the element's primary type. Required mirrors the OpenAPI flag
+// so the generator can mark the corresponding MCP option as required.
 type QueryParamInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+	Type        string `json:"type,omitempty"`
+	ItemsType   string `json:"items_type,omitempty"`
+}
+
+// HeaderParamInfo holds in:header parameter metadata. The builder reads tool
+// arguments matching these names and injects them as outbound HTTP headers
+// (rather than as query string entries) when assembling the upstream request.
+type HeaderParamInfo struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+	Type        string `json:"type,omitempty"`
 }
 
 // BodyFieldInfo holds request body field metadata for display.
