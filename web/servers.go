@@ -23,8 +23,11 @@ type ToolInfo struct {
 	Headers          map[string]string          `json:"headers,omitempty"`
 	Parameters       map[string]string          `json:"parameters,omitempty"`
 	QueryParams      []requester.QueryParamInfo `json:"query_params,omitempty"`
-	BodyFields       []requester.BodyFieldInfo  `json:"body_fields,omitempty"`
-	FormFields       []string                   `json:"form_fields,omitempty"`
+	// HeaderParams 是 swagger spec 里 `in: header` 声明的参数，调用方必须传，
+	// 跟上面 Headers（proxy 自动加的 Accept/Content-Type）是两回事。
+	HeaderParams []requester.HeaderParamInfo `json:"header_params,omitempty"`
+	BodyFields   []requester.BodyFieldInfo   `json:"body_fields,omitempty"`
+	FormFields   []string                    `json:"form_fields,omitempty"`
 	FileUpload       *FileUploadInfo            `json:"file_upload,omitempty"`
 	HasRequestBody   bool                       `json:"has_request_body,omitempty"`
 	// RequestExample 是"复制即可跑"的调用 args 模板，跟 BodyFields 互补——
@@ -130,6 +133,7 @@ func routeToToolInfo(s *server.Server, rt *parser.RouteTool, enabledMap map[stri
 		RouteDescription: rt.RouteConfig.Description,
 		Headers:          rt.RouteConfig.Headers,
 		QueryParams:      rt.RouteConfig.Parameters.QueryParams,
+		HeaderParams:     rt.RouteConfig.Parameters.HeaderParams,
 		BodyFields:       rt.RouteConfig.Parameters.BodyFields,
 		FormFields:       rt.RouteConfig.Parameters.FormFields,
 		FileUpload:       fu,

@@ -247,6 +247,7 @@
 												<div class="collapsible-meta">
 													<span v-if="(t.body_fields||[]).length" class="tag small">{{ t.body_fields.length }} body</span>
 													<span v-if="(t.query_params||[]).length" class="tag small">{{ t.query_params.length }} query</span>
+													<span v-if="(t.header_params||[]).length" class="tag small">{{ t.header_params.length }} header</span>
 													<span v-if="(t.form_fields||[]).length" class="tag small">{{ t.form_fields.length }} form</span>
 													<span v-if="t.file_upload" class="tag small">file</span>
 												</div>
@@ -279,13 +280,38 @@
 																	<thead>
 																		<tr>
 																			<th>Name</th>
+																			<th>Type</th>
+																			<th>Required</th>
 																			<th>注释</th>
 																		</tr>
 																	</thead>
 																	<tbody>
 																		<tr v-for="(q, qi) in t.query_params" :key="qi">
 																			<td><span class="code">{{ q.name }}</span></td>
+																			<td>{{ q.type || '-' }}</td>
+																			<td>{{ q.required ? '是' : '否' }}</td>
 																			<td>{{ q.description || '-' }}</td>
+																		</tr>
+																	</tbody>
+																</table>
+															</div>
+															<div class="detail detail-wide" v-if="Array.isArray(t.header_params) && t.header_params.length">
+																<div class="detail-label">Header Params <span class="small" style="color:#9ca3af;font-weight:normal;">（调用时需作为 header 传入，proxy 自动转发）</span></div>
+																<table class="params-table">
+																	<thead>
+																		<tr>
+																			<th>Name</th>
+																			<th>Type</th>
+																			<th>Required</th>
+																			<th>注释</th>
+																		</tr>
+																	</thead>
+																	<tbody>
+																		<tr v-for="(h, hi) in t.header_params" :key="hi">
+																			<td><span class="code">{{ h.name }}</span></td>
+																			<td>{{ h.type || '-' }}</td>
+																			<td>{{ h.required ? '是' : '否' }}</td>
+																			<td>{{ h.description || '-' }}</td>
 																		</tr>
 																	</tbody>
 																</table>
@@ -894,8 +920,10 @@
 			hasAnyFieldDetail(t) {
 				// 注意：t.headers 不算 detail——它只是 proxy 内部加的 Accept/Content-Type，
 				// 在 UI 上刻意不渲染，参见 tool-details 区块的注释。
+				// t.header_params 才是 swagger 声明的 in:header 必传参数，要算进来。
 				if (!t) return false;
 				if (Array.isArray(t.query_params) && t.query_params.length) return true;
+				if (Array.isArray(t.header_params) && t.header_params.length) return true;
 				if (Array.isArray(t.body_fields) && t.body_fields.length) return true;
 				if (Array.isArray(t.form_fields) && t.form_fields.length) return true;
 				if (t.parameters && Object.keys(t.parameters).length) return true;
