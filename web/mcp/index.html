@@ -268,12 +268,11 @@
 													</div>
 													<div class="collapsible-body" v-show="isFieldsOpen(toolKey(srv, t))">
 														<div class="tool-details">
-															<div class="detail detail-wide" v-if="t.headers && Object.keys(t.headers).length">
-																<div class="detail-label">Headers</div>
-																<div>
-																	<div v-for="(v,k) in t.headers" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
-																</div>
-															</div>
+															<!-- Headers 区块刻意不显示：t.headers 只是 proxy 内部往上游
+															     发请求时自动加的 Accept / Content-Type，对调用方没决策
+															     价值（GET 永远是 Accept:application/json，POST 的 Content-Type
+															     已经被 RequestExample 形态覆盖）。Endpoint 级别的鉴权
+															     header 走另一条注入路径，不会出现在这里。 -->
 															<div class="detail detail-wide" v-if="Array.isArray(t.query_params) && t.query_params.length">
 																<div class="detail-label">Query Params</div>
 																<table class="params-table">
@@ -893,8 +892,9 @@
 				this.saveCollapseState();
 			},
 			hasAnyFieldDetail(t) {
+				// 注意：t.headers 不算 detail——它只是 proxy 内部加的 Accept/Content-Type，
+				// 在 UI 上刻意不渲染，参见 tool-details 区块的注释。
 				if (!t) return false;
-				if (t.headers && Object.keys(t.headers).length) return true;
 				if (Array.isArray(t.query_params) && t.query_params.length) return true;
 				if (Array.isArray(t.body_fields) && t.body_fields.length) return true;
 				if (Array.isArray(t.form_fields) && t.form_fields.length) return true;
