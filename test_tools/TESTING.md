@@ -385,6 +385,9 @@ cd ../..
 go run ./cmd
 
 # 2. 创建 test-params endpoint（独立终端 3）
+#    方式 A（推荐，首次部署 / clean DB）：docs/endpoints.sql 已经 seed 了
+#    test-params 这一行，跑库初始化时会自动写入，跳过本步即可。
+#    方式 B（运行中追加，不重启 proxy）：通过 dashboard API 动态创建。
 $token = Get-Content test_tools/sample_app_jwt.txt
 curl -X POST http://127.0.0.1:8080/mcp/api/endpoints `
   -H "Content-Type: application/json" `
