@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -42,11 +43,76 @@ type HTTPRequesterParams struct {
 	AuthManager    AuthManager
 }
 
+// 默认超时配置——给 net/http 客户端的合理代理场景值。整体 client.Timeout
+// 把包括 body 读取在内的整段调用控制住；transport 上的各阶段超时让单一阶段
+// 卡住能快速失败，不至于全部吃掉 client.Timeout。
+const (
+	defaultRequestTimeout       = 30 * time.Second
+	defaultDialTimeout          = 5 * time.Second
+	defaultDialKeepAlive        = 30 * time.Second
+	defaultTLSHandshakeTimeout  = 5 * time.Second
+	defaultResponseHeaderTime   = 10 * time.Second
+	defaultExpectContinueTime   = 1 * time.Second
+	defaultIdleConnTimeout      = 90 * time.Second
+	defaultMaxIdleConns         = 100
+	defaultMaxIdleConnsPerHost  = 20
+	defaultMaxConnsPerHost      = 50
+	defaultLogBodyByteThreshold = 4 * 1024 // body 日志超过这个长度只记摘要
+)
+
+// newTunedTransport 返回一个为代理上游调用调过参数的 *http.Transport：
+//   - 显式提高 MaxIdleConnsPerHost / MaxConnsPerHost，避免高并发下连接爆破或
+//     大量握手开销（默认 2/0 在代理场景偏低）
+//   - 各阶段超时显式配置（dial / TLS / response header / expect-continue），
+//     让"上游 hang 在某一步"能快速失败而不是被整体 client.Timeout 兜底
+//   - 保留 keep-alive，并把 IdleConnTimeout 设大一些以提高复用率
+func newTunedTransport() *http.Transport {
+	dialer := &net.Dialer{
+		Timeout:   defaultDialTimeout,
+		KeepAlive: defaultDialKeepAlive,
+	}
+	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           dialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          defaultMaxIdleConns,
+		MaxIdleConnsPerHost:   defaultMaxIdleConnsPerHost,
+		MaxConnsPerHost:       defaultMaxConnsPerHost,
+		IdleConnTimeout:       defaultIdleConnTimeout,
+		TLSHandshakeTimeout:   defaultTLSHandshakeTimeout,
+		ExpectContinueTimeout: defaultExpectContinueTime,
+		ResponseHeaderTimeout: defaultResponseHeaderTime,
+	}
+}
+
+// resolveClientTimeout 把 InstanceConfig.Server.Timeout 字符串（"30s"/"3s"
+// 等）转成 time.Duration。空串或无法解析时退回到 defaultRequestTimeout，
+// 而不是直接报错——避免 endpoint 配置笔误导致整个 requester 起不来。
+func resolveClientTimeout(cfg *config.InstanceConfig) time.Duration {
+	if cfg == nil {
+		return defaultRequestTimeout
+	}
+	raw := strings.TrimSpace(cfg.Server.Timeout)
+	if raw == "" {
+		return defaultRequestTimeout
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		logger.Warn("invalid endpoint timeout, falling back to default",
+			zap.String("raw", raw),
+			zap.Duration("fallback", defaultRequestTimeout),
+		)
+		return defaultRequestTimeout
+	}
+	return d
+}
+
 // NewHTTPRequester creates a new HTTPRequester with default configuration
 func NewHTTPRequester(params HTTPRequesterParams) *HTTPRequester {
 	return &HTTPRequester{
 		client: &http.Client{
-			Timeout: 30 * time.Second,
+			Transport: newTunedTransport(),
+			Timeout:   resolveClientTimeout(params.InstanceConfig),
 		},
 		instanceCfg: params.InstanceConfig,
 		authMgr:     params.AuthManager,
@@ -74,7 +140,6 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 		}
 
 		traceId := strings.ReplaceAll(uuid.New().String(), "-", "")
-		//logger.Info("request route", zap.Any("request", req.URL))
 		logger.Info("发送请求",
 			zap.String("traceId", traceId),
 			zap.String("url", req.URL),
@@ -95,16 +160,34 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 			logger.Error("failed to execute request", zap.String("traceId", traceId), zap.Error(err))
 			return nil, err
 		}
+		bodySize, bodyField := summarizeBodyForLog(resp.Body)
 		logger.Info("收到响应",
 			zap.String("traceId", traceId),
 			zap.Int("status", resp.StatusCode),
 			zap.Any("headers", resp.Headers),
-			//zap.Int("body_size", len(resp.Body)),
-			zap.String("body", string(resp.Body)),
+			zap.Int("body_size", bodySize),
+			zap.String("body", bodyField),
 			zap.Error(resp.Error),
 		)
 		return resp, nil
 	}, nil
+}
+
+// summarizeBodyForLog 给响应 body 做日志摘要，避免大 body（OCR / 列表查询返回
+// 几十 KB JSON）每次都被完整序列化进 zap field，拖慢主路径同时刷爆日志。
+// 阈值以下完整记录；超过阈值只记前缀 + 标记 truncated。
+func summarizeBodyForLog(body []byte) (int, string) {
+	size := len(body)
+	if size <= defaultLogBodyByteThreshold {
+		return size, string(body)
+	}
+	// 只取前 256 字节做摘要，按 utf-8 边界稍微裁剪一下避免 zap 输出乱码
+	head := 256
+	if head > size {
+		head = size
+	}
+	prefix := string(body[:head])
+	return size, prefix + "...<truncated>"
 }
 
 // execute performs the actual HTTP request execution

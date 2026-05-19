@@ -3,6 +3,7 @@ package requester
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -197,4 +198,175 @@ func TestHTTPRequester(t *testing.T) {
 			tt.checkResponse(t, resp, err)
 		})
 	}
+}
+
+// TestHTTPRequester_UpstreamFailureModes 覆盖 §5.2 测试 gap 里的"上游故障态"
+// 子项：连接 refused / response body 截断（大 body 日志阈值）/ 5xx 透传 /
+// 非 JSON 响应 / 上游慢响应触发 dial-stage 之后的客户端整体超时。proxy 在所
+// 有这些情形下不应当 panic、不应当解析 response body 失败，而是把上游真实
+// 行为完整透传出来。
+func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
+	t.Run("connection refused returns error not panic", func(t *testing.T) {
+		// 拿一个端口，立即 close，得到一个保证拒绝连接的地址。这是测试
+		// "dial 阶段就失败" 的最稳定方式，比写死 IP 端口更可靠。
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		closedURL := "http://" + ln.Addr().String()
+		require.NoError(t, ln.Close())
+
+		req := NewHTTPRequester(HTTPRequesterParams{
+			InstanceConfig: &config.InstanceConfig{
+				Endpoint: config.EndpointConfig{
+					BaseURL:  closedURL,
+					AuthType: config.AuthTypeNone,
+				},
+			},
+			AuthManager: &MockAuthManager{},
+		})
+		req.SetTimeout(2 * time.Second)
+
+		exec, err := req.BuildRouteExecutor(&RouteConfig{Path: "/x", Method: "GET"})
+		require.NoError(t, err)
+
+		resp, err := exec(context.Background(), map[string]interface{}{})
+		assert.Error(t, err, "connection refused must surface as an error, not nil")
+		assert.Nil(t, resp)
+		assert.Contains(t, err.Error(), "request failed")
+	})
+
+	t.Run("upstream 5xx is passed through with body and headers", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Upstream-Hint", "bad-day")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"boom"}`))
+		}))
+		defer server.Close()
+
+		req := NewHTTPRequester(HTTPRequesterParams{
+			InstanceConfig: &config.InstanceConfig{
+				Endpoint: config.EndpointConfig{
+					BaseURL:  server.URL,
+					AuthType: config.AuthTypeNone,
+				},
+			},
+			AuthManager: &MockAuthManager{},
+		})
+
+		exec, err := req.BuildRouteExecutor(&RouteConfig{Path: "/x", Method: "GET"})
+		require.NoError(t, err)
+		resp, err := exec(context.Background(), map[string]interface{}{})
+		require.NoError(t, err, "5xx is not a transport error; client.Do returns nil err")
+		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+		assert.Equal(t, "bad-day", resp.Headers.Get("X-Upstream-Hint"))
+		assert.JSONEq(t, `{"error":"boom"}`, string(resp.Body))
+	})
+
+	t.Run("non-json response body is preserved verbatim", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("not json at all <html><body>oops</body></html>"))
+		}))
+		defer server.Close()
+
+		req := NewHTTPRequester(HTTPRequesterParams{
+			InstanceConfig: &config.InstanceConfig{
+				Endpoint: config.EndpointConfig{
+					BaseURL:  server.URL,
+					AuthType: config.AuthTypeNone,
+				},
+			},
+			AuthManager: &MockAuthManager{},
+		})
+		exec, err := req.BuildRouteExecutor(&RouteConfig{Path: "/x", Method: "GET"})
+		require.NoError(t, err)
+		resp, err := exec(context.Background(), map[string]interface{}{})
+		require.NoError(t, err, "proxy must NOT try to parse upstream body as JSON")
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+		assert.Equal(t, "text/plain; charset=utf-8", resp.Headers.Get("Content-Type"))
+		assert.Equal(t, "not json at all <html><body>oops</body></html>", string(resp.Body))
+	})
+
+	t.Run("slow upstream is interrupted by client total timeout", func(t *testing.T) {
+		// 上游整段卡 500ms，客户端 timeout 100ms：应当在 client.Timeout 触发，
+		// 不应当真的等到上游写完。区别于 builder 阶段的 ctx 超时——这里测的
+		// 是 *http.Client.Timeout 这个保险丝。
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(500 * time.Millisecond)
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		req := NewHTTPRequester(HTTPRequesterParams{
+			InstanceConfig: &config.InstanceConfig{
+				Endpoint: config.EndpointConfig{
+					BaseURL:  server.URL,
+					AuthType: config.AuthTypeNone,
+				},
+			},
+			AuthManager: &MockAuthManager{},
+		})
+		req.SetTimeout(100 * time.Millisecond)
+
+		exec, err := req.BuildRouteExecutor(&RouteConfig{Path: "/x", Method: "GET"})
+		require.NoError(t, err)
+		start := time.Now()
+		resp, err := exec(context.Background(), map[string]interface{}{})
+		elapsed := time.Since(start)
+		assert.Error(t, err)
+		assert.Nil(t, resp)
+		assert.Less(t, elapsed, 400*time.Millisecond, "must fail fast via client timeout, not wait for upstream")
+	})
+
+	t.Run("large response body is truncated in log summary", func(t *testing.T) {
+		// 发送一个 8KB body（超过 4KB 阈值）。executor 路径应当成功，但日志
+		// summary 必须只保留前缀；通过直接调 summarizeBodyForLog 做断言，
+		// 因为 zap field 内容不容易拦截。
+		body := make([]byte, defaultLogBodyByteThreshold*2)
+		for i := range body {
+			body[i] = 'x'
+		}
+		size, summary := summarizeBodyForLog(body)
+		assert.Equal(t, len(body), size)
+		assert.Less(t, len(summary), len(body), "large body must be summarized, not full-quoted")
+		assert.Contains(t, summary, "<truncated>")
+	})
+
+	t.Run("small response body is fully logged", func(t *testing.T) {
+		body := []byte(`{"k":"v"}`)
+		size, summary := summarizeBodyForLog(body)
+		assert.Equal(t, len(body), size)
+		assert.Equal(t, string(body), summary)
+		assert.NotContains(t, summary, "truncated")
+	})
+}
+
+// TestResolveClientTimeout covers the "endpoint timeout string -> Duration"
+// fallback path that powers NewHTTPRequester. Misconfigured durations must
+// not crash the requester at startup; they fall back to the default.
+func TestResolveClientTimeout(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want time.Duration
+	}{
+		{"empty falls back", "", defaultRequestTimeout},
+		{"valid duration is parsed", "5s", 5 * time.Second},
+		{"valid sub-second", "750ms", 750 * time.Millisecond},
+		{"garbage falls back", "definitely-not-a-duration", defaultRequestTimeout},
+		{"negative falls back", "-1s", defaultRequestTimeout},
+		{"zero falls back", "0s", defaultRequestTimeout},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := resolveClientTimeout(&config.InstanceConfig{
+				Server: config.ServerConfig{Timeout: c.raw},
+			})
+			assert.Equal(t, c.want, got)
+		})
+	}
+
+	t.Run("nil config returns default", func(t *testing.T) {
+		assert.Equal(t, defaultRequestTimeout, resolveClientTimeout(nil))
+	})
 }

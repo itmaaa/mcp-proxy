@@ -256,7 +256,45 @@ test-params endpoint 的所有 11 个 tool 元信息。
 
 回归这些 bug 再次出现的最快方式：直接重跑 `run_matrix.ps1`。
 
-### 2.7 body 自动包装 fallback（默认屏蔽）
+### 2.7 上游 HTTP 客户端（transport 调优 + 故障态）
+
+**配置入口**：`config.InstanceConfig.Server.Timeout`（"30s" / "3s" 这类
+duration 字符串）→ `resolveClientTimeout` 解析 → `*http.Client.Timeout`。
+空值 / 解析失败 / 非正值都退回到 `defaultRequestTimeout = 30s`，不会让
+requester 起不来。
+
+**Transport 调优值**（`requester/requester.go::newTunedTransport`）：
+
+| 参数 | 默认 | 含义 |
+|---|---|---|
+| `MaxIdleConns` | 100 | 全局空闲连接上限 |
+| `MaxIdleConnsPerHost` | 20 | 单 host 空闲连接（默认 2，远不够代理用） |
+| `MaxConnsPerHost` | 50 | 单 host 总连接 |
+| `IdleConnTimeout` | 90s | 空闲连接保留时长 |
+| `DialTimeout` | 5s | TCP 握手 |
+| `TLSHandshakeTimeout` | 5s | TLS 握手 |
+| `ResponseHeaderTimeout` | 10s | 等响应头 |
+| `ExpectContinueTimeout` | 1s | 100-Continue |
+| `ForceAttemptHTTP2` | true | 上游支持就用 H2 |
+
+**响应 body 日志摘要**：超过 `defaultLogBodyByteThreshold = 4KB` 的响应只
+记 `body_size` + 前 256 字节 + `<truncated>` 标记，避免 OCR / 列表查询的
+大 JSON 把 zap 日志拖慢。
+
+**已覆盖的故障态**（`TestHTTPRequester_UpstreamFailureModes`）：
+
+| 子用例 | 验证点 |
+|---|---|
+| `connection refused returns error not panic` | dial 阶段就 refused → `request failed` 错误 |
+| `upstream 5xx is passed through with body and headers` | 5xx 不是 transport 错误，body/header 完整透传 |
+| `non-json response body is preserved verbatim` | 上游返回 text/plain / HTML 时 proxy 不解析、原样转发 |
+| `slow upstream is interrupted by client total timeout` | 上游卡 500ms / client 100ms → 100ms 内快速失败 |
+| `large response body is truncated in log summary` | 8KB body → log summary 加 truncated 标记 |
+| `small response body is fully logged` | 9 字节 body → 完整记录 |
+
+`TestResolveClientTimeout` 覆盖 timeout 字符串解析的 7 种输入。
+
+### 2.8 body 自动包装 fallback（默认屏蔽）
 
 **测什么**：`autoWrapBodyFields` 函数（`requester/builder.go`）的 5 类边界。
 
@@ -395,8 +433,12 @@ pwsh -File test_tools/verify_body.ps1
    - 大于 ~100 endpoints 的 spec 解析性能
 7. **Web UI 表单流程**：所有 dashboard 测试都直接打 JSON API。前端 React 的
    create/edit 表单提交校验、字段渲染没真的在浏览器跑过。
-8. **上游故障态**：超时（>timeout）/ 连接 refused / 5xx / 上游返回非 JSON 时
-   proxy 表现都没系统测。`requester/requester.go::Send` 的错误分支没覆盖。
+8. ~~**上游故障态**：超时（>timeout）/ 连接 refused / 5xx / 上游返回非 JSON
+   时 proxy 表现都没系统测。~~ ✅ **已覆盖**——`requester/requester_test.go::
+   TestHTTPRequester_UpstreamFailureModes` 6 个 case：连接 refused / 5xx 透传 /
+   非 JSON 响应 verbatim / client 总超时快速失败 / 大 body 日志摘要 / 小
+   body 完整记录。同时 `TestResolveClientTimeout` 覆盖 endpoint timeout 字符
+   串解析的 fallback 路径。
 9. **DB 故障**：MySQL 断开时 `applyAndPersist` 的失败路径、重连后行为没测。
 
 ### 5.3 低优
