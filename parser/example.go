@@ -66,9 +66,36 @@ func generateExample(schema *openapi3.SchemaRef, depth int) interface{} {
 		return s.Enum[0]
 	}
 
-	// 优先级 4：按 type 推导
+	// 优先级 4：composition (allOf/oneOf/anyOf) ——必须先于 type 推导，
+	// 因为这种顶层 schema 通常 Type 字段为 nil，否则会被下面的"没类型→空 object"
+	// 兜底逻辑直接吃掉。这是 swagger 2.0 spec（特别是 Go gin-swagger 生成的）
+	// 里非常常见的模式，比如 "allOf: [<Result>, {properties: {data: ...}}]"
+	// 表示"同时满足 Result 基类和扩展 data 字段"。
+	if len(s.AllOf) > 0 {
+		return mergeAllOfExample(s, depth)
+	}
+	if len(s.OneOf) > 0 {
+		if v, ok := firstNonNilExample(s.OneOf, depth); ok {
+			return v
+		}
+	}
+	if len(s.AnyOf) > 0 {
+		if v, ok := firstNonNilExample(s.AnyOf, depth); ok {
+			return v
+		}
+	}
+
+	// 优先级 5：按 type 推导
 	if s.Type == nil || len(s.Type.Slice()) == 0 {
-		// 没有类型信息——空 object 比 nil 更安全（前端能看到一个 {} 占位）
+		// 没有类型信息：如果声明了 properties，仍然按 object 处理；否则给个
+		// 空 object 占位（前端能看到 {} 而不是 null）
+		if len(s.Properties) > 0 {
+			out := make(map[string]interface{}, len(s.Properties))
+			for name, propRef := range s.Properties {
+				out[name] = generateExample(propRef, depth+1)
+			}
+			return out
+		}
 		return map[string]interface{}{}
 	}
 
@@ -116,6 +143,52 @@ func generateExample(schema *openapi3.SchemaRef, depth int) interface{} {
 	default:
 		return nil
 	}
+}
+
+// mergeAllOfExample 处理 allOf：把所有子 schema 生成的 object example merge 成
+// 一个对象。约定：
+//   - 顶层 schema 自身的 Properties 也并入，兼容 "allOf 同级 properties" 的写法
+//   - 子 example 必须是 map 才能合并；非 map（int / string 等）忽略，因为
+//     allOf 在标量层面合并语义不明确
+//   - 后写入的 key 覆盖先写入的，但实践中 allOf 子项 key 通常不冲突
+func mergeAllOfExample(s *openapi3.Schema, depth int) interface{} {
+	merged := make(map[string]interface{})
+	for name, propRef := range s.Properties {
+		merged[name] = generateExample(propRef, depth+1)
+	}
+	for _, sub := range s.AllOf {
+		if sub == nil || sub.Value == nil {
+			continue
+		}
+		ex := generateExample(sub, depth+1)
+		m, ok := ex.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		for k, v := range m {
+			merged[k] = v
+		}
+	}
+	return merged
+}
+
+// firstNonNilExample 处理 oneOf / anyOf：取第一个能生成非空 example 的子 schema。
+// JSON Schema 语义上 oneOf 是"恰好满足一个"、anyOf 是"至少一个"，但 example 生成
+// 只能展示一种形态，统一选第一个有效的。
+//
+// 返回值：example、是否找到。如果所有子 schema 都生成 nil，返回 (nil, false)，
+// 让调用方继续走 type 推导兜底。
+func firstNonNilExample(refs openapi3.SchemaRefs, depth int) (interface{}, bool) {
+	for _, sub := range refs {
+		if sub == nil || sub.Value == nil {
+			continue
+		}
+		ex := generateExample(sub, depth+1)
+		if ex != nil {
+			return ex, true
+		}
+	}
+	return nil, false
 }
 
 // ---------------------------------------------------------------------------
