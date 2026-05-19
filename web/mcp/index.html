@@ -92,6 +92,54 @@
 		.params-table th { color: #cbd5e1; background: #111827; font-weight: 600; }
 		.params-table td { color: #e5e7eb; background: #0b1220; }
 
+		/* Request / Response 折叠面板 ------------------------------------- */
+		.collapsible { border: 1px solid #1f2937; border-radius: 8px; background: #0b1220; overflow: hidden; }
+		.collapsible + .collapsible { margin-top: 8px; }
+		.collapsible-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; user-select: none; }
+		.collapsible-head:hover { background: #0f172a; }
+		.collapsible-title { font-weight: 600; color: #cbd5e1; font-size: 13px; }
+		.collapsible-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+		.collapsible-meta .tag { padding: 1px 8px; font-size: 11px; }
+		.caret-sm { width: 8px; height: 8px; border-right: 2px solid #93c5fd; border-bottom: 2px solid #93c5fd; transform: rotate(-45deg); transition: transform .15s ease; }
+		.caret-sm.open { transform: rotate(45deg); }
+		.collapsible-body { padding: 10px; border-top: 1px solid #1f2937; background: #0a1020; }
+		.collapsible-sub { background: #0f172a; }
+		.collapsible-sub .collapsible-body { background: #0b1220; }
+
+		/* JSON 代码块 ----------------------------------------------------- */
+		.json-wrap { position: relative; }
+		.json-block {
+			margin: 0; padding: 10px 12px; background: #050912; color: #d1d5db;
+			border: 1px solid #1f2937; border-radius: 6px;
+			font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+			font-size: 12.5px; line-height: 1.5;
+			max-height: 360px; overflow: auto;
+			white-space: pre;
+		}
+		.json-block::-webkit-scrollbar { width: 6px; height: 6px; }
+		.json-block::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 3px; }
+		.copy-btn {
+			position: absolute; top: 6px; right: 8px;
+			background: #1f2937; border: 1px solid #334155; color: #cbd5e1;
+			border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+		}
+		.copy-btn:hover { background: #283347; }
+		.copy-btn.ok { background: #14532d; border-color: #166534; color: #d1fae5; }
+		.empty-hint { color: #6b7280; font-size: 12px; padding: 4px 0; }
+
+		/* Response 状态码 tabs -------------------------------------------- */
+		.resp-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+		.resp-tab {
+			padding: 3px 10px; font-size: 12px; cursor: pointer;
+			background: #0f172a; border: 1px solid #1f2937; color: #9ca3af;
+			border-radius: 999px; user-select: none;
+		}
+		.resp-tab:hover { background: #111827; color: #e5e7eb; }
+		.resp-tab.active { background: #1d4ed8; border-color: #1e40af; color: #e0e7ff; }
+		.resp-status-2xx.active { background: #166534; border-color: #15803d; }
+		.resp-status-4xx.active { background: #991b1b; border-color: #b91c1c; }
+		.resp-status-5xx.active { background: #6b21a8; border-color: #7e22ce; }
+
 		/* endpoints sidebar quick-add (可选) */
 		.input-sm { background: #0f172a; border: 1px solid #1f2937; border-radius: 6px; padding: 6px 8px; color: #e5e7eb; outline: none; width: 100%; }
 		.btn-sm { background: #1f2937; border: 1px solid #334155; border-radius: 8px; color: #e5e7eb; padding: 6px 10px; cursor: pointer; }
@@ -191,70 +239,128 @@
 											<a :href="toolGatewayURL(srv, t)" target="_blank" rel="noreferrer" class="code">{{ toolGatewayURL(srv, t) }}</a>
 										</div>
 
-										<div class="tool-details">
-											<div class="detail detail-wide" v-if="t.headers && Object.keys(t.headers).length">
-												<div class="detail-label">Headers</div>
-												<div>
-													<div v-for="(v,k) in t.headers" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
+										<!-- Request 折叠面板 -->
+										<div class="collapsible">
+											<div class="collapsible-head" @click="toggleReq(toolKey(srv, t))">
+												<div class="caret-sm" :class="{ open: isReqOpen(toolKey(srv, t)) }"></div>
+												<div class="collapsible-title">Request</div>
+												<div class="collapsible-meta">
+													<span v-if="(t.body_fields||[]).length" class="tag small">{{ t.body_fields.length }} body</span>
+													<span v-if="(t.query_params||[]).length" class="tag small">{{ t.query_params.length }} query</span>
+													<span v-if="(t.form_fields||[]).length" class="tag small">{{ t.form_fields.length }} form</span>
+													<span v-if="t.file_upload" class="tag small">file</span>
 												</div>
 											</div>
-											<div class="detail detail-wide" v-if="Array.isArray(t.query_params) && t.query_params.length">
-												<div class="detail-label">Query Params</div>
-												<table class="params-table">
-													<thead>
-														<tr>
-															<th>Name</th>
-															<th>注释</th>
-														</tr>
-													</thead>
-													<tbody>
-														<tr v-for="(q, qi) in t.query_params" :key="qi">
-															<td><span class="code">{{ q.name }}</span></td>
-															<td>{{ q.description || '-' }}</td>
-														</tr>
-													</tbody>
-												</table>
-											</div>
-											<div class="detail" v-if="Array.isArray(t.body_fields) && t.body_fields.length">
-												<div class="detail-label">Request Body</div>
-												<table class="params-table">
-													<thead>
-														<tr>
-															<th>Name</th>
-															<th>Type</th>
-															<th>Required</th>
-															<th>注释</th>
-														</tr>
-													</thead>
-													<tbody>
-														<tr v-for="(field, fi) in t.body_fields" :key="fi">
-															<td><span class="code">{{ field.name }}</span></td>
-															<td>{{ field.type || '-' }}</td>
-															<td>{{ field.required ? '是' : '否' }}</td>
-															<td>{{ field.description || '-' }}</td>
-														</tr>
-													</tbody>
-												</table>
-											</div>
-											<div class="detail" v-if="Array.isArray(t.form_fields) && t.form_fields.length">
-												<div class="detail-label">Form Fields</div>
-												<div class="list-inline">
-													<span class="code" v-for="(f, fi) in t.form_fields" :key="fi">{{ f }}</span>
+											<div class="collapsible-body" v-show="isReqOpen(toolKey(srv, t))">
+												<div class="json-wrap">
+													<pre class="json-block">{{ formatJson(t.request_example) }}</pre>
+													<button class="copy-btn" :class="{ ok: copiedKey === ('req:'+toolKey(srv, t)) }" @click.stop="copyJson(t.request_example, 'req:'+toolKey(srv, t))">
+														{{ copiedKey === ('req:'+toolKey(srv, t)) ? '已复制' : '复制' }}
+													</button>
+												</div>
+
+												<!-- Field details 二级折叠 -->
+												<div class="collapsible collapsible-sub" style="margin-top:10px;">
+													<div class="collapsible-head" @click="toggleFields(toolKey(srv, t))">
+														<div class="caret-sm" :class="{ open: isFieldsOpen(toolKey(srv, t)) }"></div>
+														<div class="collapsible-title">Field details</div>
+														<div class="collapsible-meta small" style="color:#6b7280">类型/必填/注释</div>
+													</div>
+													<div class="collapsible-body" v-show="isFieldsOpen(toolKey(srv, t))">
+														<div class="tool-details">
+															<div class="detail detail-wide" v-if="t.headers && Object.keys(t.headers).length">
+																<div class="detail-label">Headers</div>
+																<div>
+																	<div v-for="(v,k) in t.headers" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
+																</div>
+															</div>
+															<div class="detail detail-wide" v-if="Array.isArray(t.query_params) && t.query_params.length">
+																<div class="detail-label">Query Params</div>
+																<table class="params-table">
+																	<thead>
+																		<tr>
+																			<th>Name</th>
+																			<th>注释</th>
+																		</tr>
+																	</thead>
+																	<tbody>
+																		<tr v-for="(q, qi) in t.query_params" :key="qi">
+																			<td><span class="code">{{ q.name }}</span></td>
+																			<td>{{ q.description || '-' }}</td>
+																		</tr>
+																	</tbody>
+																</table>
+															</div>
+															<div class="detail" v-if="Array.isArray(t.body_fields) && t.body_fields.length">
+																<div class="detail-label">Request Body</div>
+																<table class="params-table">
+																	<thead>
+																		<tr>
+																			<th>Name</th>
+																			<th>Type</th>
+																			<th>Required</th>
+																			<th>注释</th>
+																		</tr>
+																	</thead>
+																	<tbody>
+																		<tr v-for="(field, fi) in t.body_fields" :key="fi">
+																			<td><span class="code">{{ field.name }}</span></td>
+																			<td>{{ field.type || '-' }}</td>
+																			<td>{{ field.required ? '是' : '否' }}</td>
+																			<td>{{ field.description || '-' }}</td>
+																		</tr>
+																	</tbody>
+																</table>
+															</div>
+															<div class="detail" v-if="Array.isArray(t.form_fields) && t.form_fields.length">
+																<div class="detail-label">Form Fields</div>
+																<div class="list-inline">
+																	<span class="code" v-for="(f, fi) in t.form_fields" :key="fi">{{ f }}</span>
+																</div>
+															</div>
+															<div class="detail" v-if="t.parameters && Object.keys(t.parameters).length">
+																<div class="detail-label">Parameters</div>
+																<div>
+																	<div v-for="(v,k) in t.parameters" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
+																</div>
+															</div>
+															<div class="detail" v-if="t.file_upload">
+																<div class="detail-label">File Upload</div>
+																<div class="small">Field: <span class="code">{{ t.file_upload.field_name || '' }}</span></div>
+																<div class="small" v-if="Array.isArray(t.file_upload.allowed_types) && t.file_upload.allowed_types.length">Types:
+																	<span class="code" v-for="(tp, ti) in t.file_upload.allowed_types" :key="ti">{{ tp }}</span>
+																</div>
+																<div class="small">MaxSize: <span class="code">{{ String(t.file_upload.max_size||0) }}</span> bytes</div>
+															</div>
+															<div v-if="!hasAnyFieldDetail(t)" class="empty-hint">该 tool 无参数</div>
+														</div>
+													</div>
 												</div>
 											</div>
-											<div class="detail" v-if="t.parameters && Object.keys(t.parameters).length">
-												<div class="detail-label">Parameters</div>
-												<div>
-													<div v-for="(v,k) in t.parameters" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
+										</div>
+
+										<!-- Response 折叠面板 -->
+										<div class="collapsible" v-if="responseCodes(t).length">
+											<div class="collapsible-head" @click="toggleRes(toolKey(srv, t))">
+												<div class="caret-sm" :class="{ open: isResOpen(toolKey(srv, t)) }"></div>
+												<div class="collapsible-title">Response</div>
+												<div class="collapsible-meta">
+													<span v-for="code in responseCodes(t)" :key="code" class="tag small">{{ code }}</span>
 												</div>
 											</div>
-											<div class="detail" v-if="t.file_upload">
-												<div class="detail-label">File Upload</div>
-												<div class="small">Field: <span class="code">{{ t.file_upload.field_name || '' }}</span></div>
-												<div class="small" v-if="Array.isArray(t.file_upload.allowed_types) && t.file_upload.allowed_types.length">Types:
-													<span class="code" v-for="(tp, ti) in t.file_upload.allowed_types" :key="ti">{{ tp }}</span>
+											<div class="collapsible-body" v-show="isResOpen(toolKey(srv, t))">
+												<div class="resp-tabs" v-if="responseCodes(t).length > 1">
+													<span v-for="code in responseCodes(t)" :key="code"
+														class="resp-tab"
+														:class="[respStatusClass(code), { active: activeResCode(toolKey(srv, t), t) === code }]"
+														@click="setActiveRes(toolKey(srv, t), code)">{{ code }}</span>
 												</div>
-												<div class="small">MaxSize: <span class="code">{{ String(t.file_upload.max_size||0) }}</span> bytes</div>
+												<div class="json-wrap">
+													<pre class="json-block">{{ formatJson(t.response_examples[activeResCode(toolKey(srv, t), t)]) }}</pre>
+													<button class="copy-btn" :class="{ ok: copiedKey === ('res:'+toolKey(srv, t)) }" @click.stop="copyJson(t.response_examples[activeResCode(toolKey(srv, t), t)], 'res:'+toolKey(srv, t))">
+														{{ copiedKey === ('res:'+toolKey(srv, t)) ? '已复制' : '复制' }}
+													</button>
+												</div>
 											</div>
 										</div>
 									</div>
@@ -352,6 +458,17 @@
 				openSet: new Set([0]),
 				endpointActionBusy: {},
 				epNotice: '',
+				// Tool 卡片二级折叠状态：Request / Response / Field details
+				// Set<string>，元素是 toolKey(srv, t) 形如 "endpoint::METHOD:/path"
+				// 默认全空 = 全部折叠；用户主动点开会持久化到 localStorage
+				reqOpenSet: new Set(),
+				resOpenSet: new Set(),
+				fieldsOpenSet: new Set(),
+				// 每个 tool Response 当前激活的状态码（"200" / "4XX" 等）
+				activeResMap: {},
+				// 复制按钮临时反馈："req:<key>" / "res:<key>" 高亮 1.5s 后清除
+				copiedKey: '',
+				_copyTimer: null,
 				// 弹窗状态
 				modalVisible: false,
 				modalMode: 'create',
@@ -370,8 +487,30 @@
 						.some(v => String(v).toLowerCase().includes(q))
 				);
 			},
+			// 搜索命中的 toolKey 集合：用户在工具搜索框里输入时，命中的 tool
+			// 自动展开 Request 视图，让用户能直接看到匹配上下文。query 清空后
+			// 集合恢复为空，已展开的状态由 reqOpenSet 持久化。
+			searchHitKeys() {
+				const q = (this.query || '').trim().toLowerCase();
+				const set = new Set();
+				if (!q) return set;
+				for (const srv of this.servers) {
+					if (!srv || !Array.isArray(srv.tools)) continue;
+					for (const t of srv.tools) {
+						const fields = [t.name, t.path, t.description, t.route_description, this.toolGatewayURL(srv, t)]
+							.filter(Boolean);
+						if (fields.some(v => String(v).toLowerCase().includes(q))) {
+							set.add(this.toolKey(srv, t));
+						}
+					}
+				}
+				return set;
+			},
 		},
-		mounted() { this.loadAll(); },
+		mounted() {
+			this.loadCollapseState();
+			this.loadAll();
+		},
 		methods: {
 			// 计算下一个可用 port
 			getNextPort() {
@@ -713,6 +852,154 @@
 				} else {
 					this.selectedName = '';
 				}
+			},
+
+			// ---------------------------------------------------------------
+			// Tool 卡片二级折叠：Request / Response / Field details
+			// ---------------------------------------------------------------
+			toolKey(srv, t) {
+				const ep = (srv && srv.endpoint_name) || '';
+				const method = String((t && t.method) || '').toUpperCase();
+				const path = String((t && t.path) || '');
+				return `${ep}::${method}:${path}`;
+			},
+			isReqOpen(key) {
+				// 搜索命中时自动展开（不修改 reqOpenSet，让用户清空搜索后回到原状态）
+				if (this.searchHitKeys.has(key)) return true;
+				return this.reqOpenSet.has(key);
+			},
+			toggleReq(key) {
+				if (this.reqOpenSet.has(key)) this.reqOpenSet.delete(key);
+				else this.reqOpenSet.add(key);
+				this.reqOpenSet = new Set(this.reqOpenSet);
+				this.saveCollapseState();
+			},
+			isResOpen(key) {
+				return this.resOpenSet.has(key);
+			},
+			toggleRes(key) {
+				if (this.resOpenSet.has(key)) this.resOpenSet.delete(key);
+				else this.resOpenSet.add(key);
+				this.resOpenSet = new Set(this.resOpenSet);
+				this.saveCollapseState();
+			},
+			isFieldsOpen(key) {
+				return this.fieldsOpenSet.has(key);
+			},
+			toggleFields(key) {
+				if (this.fieldsOpenSet.has(key)) this.fieldsOpenSet.delete(key);
+				else this.fieldsOpenSet.add(key);
+				this.fieldsOpenSet = new Set(this.fieldsOpenSet);
+				this.saveCollapseState();
+			},
+			hasAnyFieldDetail(t) {
+				if (!t) return false;
+				if (t.headers && Object.keys(t.headers).length) return true;
+				if (Array.isArray(t.query_params) && t.query_params.length) return true;
+				if (Array.isArray(t.body_fields) && t.body_fields.length) return true;
+				if (Array.isArray(t.form_fields) && t.form_fields.length) return true;
+				if (t.parameters && Object.keys(t.parameters).length) return true;
+				if (t.file_upload) return true;
+				return false;
+			},
+
+			// ---------------------------------------------------------------
+			// Response 状态码切换
+			// ---------------------------------------------------------------
+			responseCodes(t) {
+				const r = t && t.response_examples;
+				if (!r || typeof r !== 'object') return [];
+				// 按数字状态码升序，default/通配（4XX/5XX）放后面，便于扫读
+				const keys = Object.keys(r);
+				const numeric = (k) => {
+					const m = /^(\d+)/.exec(k);
+					return m ? parseInt(m[1], 10) : 1000;
+				};
+				return keys.slice().sort((a, b) => numeric(a) - numeric(b) || a.localeCompare(b));
+			},
+			activeResCode(key, t) {
+				const codes = this.responseCodes(t);
+				if (codes.length === 0) return '';
+				const cur = this.activeResMap[key];
+				if (cur && codes.indexOf(cur) >= 0) return cur;
+				return codes[0];
+			},
+			setActiveRes(key, code) {
+				this.activeResMap = { ...this.activeResMap, [key]: code };
+			},
+			respStatusClass(code) {
+				const m = /^(\d)/.exec(String(code || ''));
+				if (!m) return '';
+				const lead = m[1];
+				if (lead === '2') return 'resp-status-2xx';
+				if (lead === '4') return 'resp-status-4xx';
+				if (lead === '5') return 'resp-status-5xx';
+				return '';
+			},
+
+			// ---------------------------------------------------------------
+			// JSON 渲染 / 复制
+			// ---------------------------------------------------------------
+			formatJson(value) {
+				if (value === undefined || value === null) return '(无)';
+				try {
+					return JSON.stringify(value, null, 2);
+				} catch (e) {
+					return String(value);
+				}
+			},
+			copyJson(value, feedbackKey) {
+				const text = this.formatJson(value);
+				const done = () => {
+					this.copiedKey = feedbackKey;
+					if (this._copyTimer) clearTimeout(this._copyTimer);
+					this._copyTimer = setTimeout(() => { this.copiedKey = ''; }, 1500);
+				};
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(text).then(done).catch(() => this.fallbackCopy(text, done));
+				} else {
+					this.fallbackCopy(text, done);
+				}
+			},
+			fallbackCopy(text, done) {
+				// 非 https / 老浏览器兜底：临时 textarea + execCommand('copy')
+				try {
+					const ta = document.createElement('textarea');
+					ta.value = text;
+					ta.style.position = 'fixed';
+					ta.style.opacity = '0';
+					document.body.appendChild(ta);
+					ta.select();
+					document.execCommand('copy');
+					document.body.removeChild(ta);
+					done && done();
+				} catch (e) {
+					alert('复制失败，请手动选中文本：\n' + text.slice(0, 200));
+				}
+			},
+
+			// ---------------------------------------------------------------
+			// 持久化展开状态到 localStorage
+			// ---------------------------------------------------------------
+			saveCollapseState() {
+				try {
+					const payload = {
+						req: Array.from(this.reqOpenSet),
+						res: Array.from(this.resOpenSet),
+						fields: Array.from(this.fieldsOpenSet),
+					};
+					localStorage.setItem('mcp.collapse', JSON.stringify(payload));
+				} catch (e) { /* localStorage 不可用就静默失败 */ }
+			},
+			loadCollapseState() {
+				try {
+					const raw = localStorage.getItem('mcp.collapse');
+					if (!raw) return;
+					const obj = JSON.parse(raw);
+					if (obj && Array.isArray(obj.req)) this.reqOpenSet = new Set(obj.req);
+					if (obj && Array.isArray(obj.res)) this.resOpenSet = new Set(obj.res);
+					if (obj && Array.isArray(obj.fields)) this.fieldsOpenSet = new Set(obj.fields);
+				} catch (e) { /* 损坏的存储忽略 */ }
 			}
 		}
 	}).mount('#app');
