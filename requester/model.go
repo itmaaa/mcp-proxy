@@ -36,6 +36,17 @@ type RouteConfig struct {
 	Description string            `json:"description,omitempty"`
 	Headers     map[string]string `json:"headers"`
 	Parameters  Params            `json:"parameters"`
+
+	// RequestExample 是这条 route 的"调用 args 模板"，结构跟客户端真正打到
+	// `tools/call` 时的 arguments 一样（path/query/header 顶层平铺，JSON body
+	// 裹一层 "body"，multipart 平铺）。dashboard / docs UI 用它做"复制即可
+	// 跑"的 example 区块，跟扁平的 BodyFields 互补。
+	RequestExample interface{} `json:"request_example,omitempty"`
+
+	// ResponseExamples 按 OpenAPI 状态码分组的响应 example。key 是 spec 原始
+	// 字符串（"200" / "default" / "4XX"），value 是按 schema 生成或 spec 显式
+	// 提供的 example 值。
+	ResponseExamples map[string]interface{} `json:"response_examples,omitempty"`
 }
 
 // Params holds parameter configurations for a route

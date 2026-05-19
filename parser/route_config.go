@@ -29,23 +29,39 @@ func createRouteConfig(path, method string, operation *openapi3.Operation) *requ
 		routeConfig.Headers["Accept"] = accept
 	}
 
+	// 收集 body schema 的引用，留给 buildRequestExample 用——multipart 时
+	// 这里依然是 nil，buildRequestExample 走平铺分支。
+	var bodySchema *openapi3.SchemaRef
+
 	if methodHasBody(method) {
 		contentType, schemaRef := getRequestBodyContentType(operation)
-		if contentType == "" {
-			return routeConfig
-		}
-		routeConfig.Headers["Content-Type"] = contentType
-		if contentType == "multipart/form-data" {
-			formFields, fileUpload := extractMultipartConfig(schemaRef)
-			routeConfig.Parameters.FormFields = formFields
-			routeConfig.Parameters.FileUpload = fileUpload
-		} else {
-			/*BodyFields 是拍平给人看的（UI 上的 tool 卡片），只能知道"有哪些字段、什么类型"。而 schemaToMCPOptions 保留原始 Schema 的完整结构，把它翻译成 MCP 的 mcp.WithObject / mcp.WithString 等选项，告诉 LLM 请求体应该长什么样——嵌套对象、数组元素类型、约束条件都需要原始 Schema 才能还原。能还原。*/
-			routeConfig.Parameters.BodyFields = extractBodyFields(schemaRef)
-			routeConfig.Parameters.BodyOpt = schemaToMCPOptions(schemaRef, "body", operation.RequestBody.Value.Required)
-			routeConfig.Parameters.BodyRequired = operation.RequestBody.Value.Required
+		if contentType != "" {
+			routeConfig.Headers["Content-Type"] = contentType
+			if contentType == "multipart/form-data" {
+				formFields, fileUpload := extractMultipartConfig(schemaRef)
+				routeConfig.Parameters.FormFields = formFields
+				routeConfig.Parameters.FileUpload = fileUpload
+			} else {
+				/*BodyFields 是拍平给人看的（UI 上的 tool 卡片），只能知道"有哪些字段、什么类型"。而 schemaToMCPOptions 保留原始 Schema 的完整结构，把它翻译成 MCP 的 mcp.WithObject / mcp.WithString 等选项，告诉 LLM 请求体应该长什么样——嵌套对象、数组元素类型、约束条件都需要原始 Schema 才能还原。能还原。*/
+				routeConfig.Parameters.BodyFields = extractBodyFields(schemaRef)
+				routeConfig.Parameters.BodyOpt = schemaToMCPOptions(schemaRef, "body", operation.RequestBody.Value.Required)
+				routeConfig.Parameters.BodyRequired = operation.RequestBody.Value.Required
+				bodySchema = schemaRef
+			}
 		}
 	}
+
+	// 生成"调用 args 模板"和按状态码分组的响应 example。这两个字段是给
+	// dashboard/docs UI 看的，跟 LLM 的 inputSchema 是两套数据。
+	routeConfig.RequestExample = buildRequestExample(
+		routeConfig.Parameters.PathParams,
+		routeConfig.Parameters.QueryParams,
+		routeConfig.Parameters.HeaderParams,
+		bodySchema,
+		routeConfig.Parameters.FormFields,
+		routeConfig.Parameters.FileUpload,
+	)
+	routeConfig.ResponseExamples = buildResponseExamples(operation)
 
 	return routeConfig
 }

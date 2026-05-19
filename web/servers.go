@@ -27,7 +27,13 @@ type ToolInfo struct {
 	FormFields       []string                   `json:"form_fields,omitempty"`
 	FileUpload       *FileUploadInfo            `json:"file_upload,omitempty"`
 	HasRequestBody   bool                       `json:"has_request_body,omitempty"`
-	Enabled          bool                       `json:"enabled,omitempty"`
+	// RequestExample 是"复制即可跑"的调用 args 模板，跟 BodyFields 互补——
+	// BodyFields 是字段属性表，RequestExample 是嵌套调用契约。
+	RequestExample interface{} `json:"request_example,omitempty"`
+	// ResponseExamples 按 OpenAPI 状态码（"200"/"default"/"4XX"）分组的响应
+	// example，spec 显式提供的优先用，否则按 schema 推导。
+	ResponseExamples map[string]interface{} `json:"response_examples,omitempty"`
+	Enabled          bool                   `json:"enabled,omitempty"`
 }
 
 // FileUploadInfo 文件上传配置
@@ -128,6 +134,8 @@ func routeToToolInfo(s *server.Server, rt *parser.RouteTool, enabledMap map[stri
 		FormFields:       rt.RouteConfig.Parameters.FormFields,
 		FileUpload:       fu,
 		HasRequestBody:   hasBody,
+		RequestExample:   rt.RouteConfig.RequestExample,
+		ResponseExamples: rt.RouteConfig.ResponseExamples,
 		Enabled:          enabledMap[rt.RouteConfig.Path],
 	}
 }
