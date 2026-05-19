@@ -10,11 +10,10 @@ import (
 	"time"
 
 	"mcp-proxy/config"
+	"mcp-proxy/logger"
+	"mcp-proxy/metrics"
 
 	"github.com/google/uuid"
-
-	"mcp-proxy/logger"
-
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 )
@@ -154,8 +153,23 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 			req.HttpRequest = req.HttpRequest.WithContext(ctx)
 		}
 
-		// Execute request
+		// 用 swagger 模板 path（含 {id} 这种占位符）+ endpoint name 作为
+		// metric label，避免按真实 URL 打点导致 label cardinality 爆炸。
+		// 一次请求只调 ObserveUpstream 一次，且无论成功 / 上游 5xx / 传输层
+		// 失败都打——statusCode == 0 时 metrics 会归类成 "error"。
+		start := time.Now()
 		resp, err := r.execute(req)
+		var statusCode int
+		if resp != nil {
+			statusCode = resp.StatusCode
+		}
+		metrics.ObserveUpstream(
+			r.instanceCfg.Endpoint.Name,
+			config.Method,
+			config.Path,
+			statusCode,
+			time.Since(start),
+		)
 		if err != nil {
 			logger.Error("failed to execute request", zap.String("traceId", traceId), zap.Error(err))
 			return nil, err

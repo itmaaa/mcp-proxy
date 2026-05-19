@@ -13,6 +13,7 @@ import (
 	"mcp-proxy/config"
 	"mcp-proxy/endpoint"
 	"mcp-proxy/logger"
+	"mcp-proxy/metrics"
 	"mcp-proxy/registry"
 	"mcp-proxy/web"
 
@@ -110,6 +111,10 @@ func startDashboardServer() *http.Server {
 	// Register auth token route if AppAuth is enabled
 	web.RegisterAuthTokenAPI(mux)
 
+	// Prometheus 指标暴露在 /metrics——暴露 mcp_proxy_upstream_*（自定义）
+	// 加 client_golang 默认的 go_* / process_* runtime 指标。
+	mux.Handle("/metrics", metrics.Handler())
+
 	httpSrv := &http.Server{
 		Addr:    addr,
 		Handler: mux,
@@ -118,7 +123,8 @@ func startDashboardServer() *http.Server {
 	go func() {
 		logger.Info("Dashboard server started",
 			zap.String("addr", addr),
-			zap.String("endpoint", "/mcp/servers"))
+			zap.String("endpoint", "/mcp/servers"),
+			zap.String("metrics", "/metrics"))
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("Dashboard server error", zap.Error(err))
 		}
