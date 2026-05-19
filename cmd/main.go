@@ -111,9 +111,9 @@ func startDashboardServer() *http.Server {
 	// Register auth token route if AppAuth is enabled
 	web.RegisterAuthTokenAPI(mux)
 
-	// Prometheus 指标暴露在 /metrics——暴露 mcp_proxy_upstream_*（自定义）
+	// Prometheus 指标暴露在 /metrics——mcp_proxy_upstream_*（自定义）
 	// 加 client_golang 默认的 go_* / process_* runtime 指标。
-	mux.Handle("/metrics", metrics.Handler())
+	metrics.RegisterMetricsAPI(mux)
 
 	httpSrv := &http.Server{
 		Addr:    addr,

@@ -95,6 +95,34 @@ func TestHandler_ExposesUpstreamMetrics(t *testing.T) {
 	)
 }
 
+func TestRegisterMetricsAPI_MountsOnMux(t *testing.T) {
+	resetMetrics(t)
+	ObserveUpstream("catalog", "GET", "/x", 200, 5*time.Millisecond)
+
+	mux := http.NewServeMux()
+	RegisterMetricsAPI(mux)
+	// nil mux 不应 panic
+	RegisterMetricsAPI(nil)
+
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	res, err := http.Get(srv.URL + "/metrics")
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "mcp_proxy_upstream_requests_total")
+
+	// 没注册的路径应该是 404，证明 Register 只挂 /metrics 不副作用其他路径
+	res2, err := http.Get(srv.URL + "/other")
+	require.NoError(t, err)
+	defer res2.Body.Close()
+	assert.Equal(t, http.StatusNotFound, res2.StatusCode)
+}
+
 // resetMetrics 清掉两个 vec 的所有 children，让多个测试之间不互相污染。
 // 不能直接 prometheus.Unregister + 重新 Register，因为那会破坏包级单例的
 // 引用关系，让其他测试拿到 stale 的 vec。

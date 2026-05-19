@@ -103,7 +103,20 @@ func classifyStatus(statusCode int) string {
 }
 
 // Handler 返回 /metrics 路径用的 http.Handler，使用 client_golang 的默认
-// Registry。在 cmd/main.go 的 dashboard mux 上挂这个 handler 即可暴露指标。
+// Registry。一般不直接调用，由 RegisterMetricsAPI 挂载；保留这个函数主要给
+// 单测或自定义 mux 路径用。
 func Handler() http.Handler {
 	return promhttp.Handler()
+}
+
+// RegisterMetricsAPI 把 Prometheus 抓取端点挂到给定 mux 上。
+//
+// 风格跟 web.RegisterEndpointsAPI / web.RegisterServersAPI 等保持一致：
+// cmd/main.go 不直接 mux.Handle，每个模块各自暴露注册函数，路径改动收敛
+// 在模块内。
+func RegisterMetricsAPI(mux *http.ServeMux) {
+	if mux == nil {
+		return
+	}
+	mux.Handle("/metrics", Handler())
 }
