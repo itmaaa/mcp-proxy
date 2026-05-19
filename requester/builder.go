@@ -17,10 +17,14 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
+	"go.uber.org/zap"
+
 	"mcp-proxy/config"
+	"mcp-proxy/logger"
 	"mcp-proxy/utils"
 )
 
@@ -36,6 +40,12 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 	if b.routeConfig == nil {
 		return nil, fmt.Errorf("route config is nil")
 	}
+
+	// 默认不启用 body 自动包装兜底——proxy 严格按 inputSchema 处理参数，把
+	// 错误信号完整透传给客户端。需要救援弱 LLM 的常见错误调用（顶层平铺 body
+	// 字段被自动搬进 {"body":{...}}）时，取消下一行的注释即可启用。autoWrapBodyFields
+	// 函数和单测保持就绪，启用/关闭只是一行注释的改动。
+	// params = autoWrapBodyFields(b.routeConfig, params)
 
 	// 在动手拼请求前先校验所有 OpenAPI 标注为 required 的参数都出现在 tool
 	// arguments 里。这样错误能在 proxy 边界 fail-fast，避免向上游发出注定
@@ -121,6 +131,105 @@ func (b *HTTPRequestBuilder) buildURL(path string, params map[string]interface{}
 	}
 	u := utils.JoinURLPath(baseURL, path)
 	return replacePathParams(u, params)
+}
+
+// autoWrapBodyFields 兜底救援弱 LLM 的常见错误调用：当 args 顶层平铺了只在
+// body schema 里出现的字段（即不与 path/query/header 字段名冲突），且 args
+// 里没有显式给出 body 对象时，把这些字段搬进一个新建的 body 对象里。
+//
+// **当前默认不启用**——BuildRequest 入口处对本函数的调用是注释状态。需要时
+// 取消那行注释即可启用，启用后每次救援都会打 Warn 日志方便排查并提醒客户端
+// 改正参数格式。
+//
+// 设计要点：
+//   - 仅在 args["body"] 不是 object 时触发（已有正确 body 不动，避免合并冲突）
+//   - 仅搬运 "只在 body 出现" 的字段，path/query/header 同名字段保持现有路由
+//     语义，避免歧义
+//   - multipart 工具 (FileUpload != nil) 不参与，因为 multipart 本来就是平铺
+//   - 不是修改入参 map：返回一个新 map（虽然可以原地改，但显式返回更易测试）
+//   - 每次触发都打 Warn 日志，方便客户端侧排查并改正
+//
+// 返回的 params 必须用于后续构造请求；如果没有任何字段需要搬运，原 params
+// 原样返回（同一引用）以避免无谓的 map 拷贝。
+func autoWrapBodyFields(rc *RouteConfig, params map[string]interface{}) map[string]interface{} {
+	if rc == nil || params == nil {
+		return params
+	}
+	if rc.Parameters.FileUpload != nil {
+		return params
+	}
+	if len(rc.Parameters.BodyFields) == 0 {
+		return params
+	}
+	if existing, ok := params["body"]; ok {
+		if _, isObj := existing.(map[string]interface{}); isObj {
+			return params
+		}
+	}
+
+	// 已经"被占用"的顶层名字：path/query/header 字段。这些字段即使和 body 同名
+	// 也不应当被搬走，按现有路由规则处理。
+	occupied := make(map[string]struct{},
+		len(rc.Parameters.PathParams)+len(rc.Parameters.QueryParams)+len(rc.Parameters.HeaderParams))
+	for _, p := range rc.Parameters.PathParams {
+		occupied[p.Name] = struct{}{}
+	}
+	for _, q := range rc.Parameters.QueryParams {
+		occupied[q.Name] = struct{}{}
+	}
+	for _, h := range rc.Parameters.HeaderParams {
+		occupied[h.Name] = struct{}{}
+	}
+
+	// 待搬运字段：在 BodyFields 顶层（不含 dot/array 后缀的拍平嵌套）出现 &&
+	// 在 args 顶层出现 && 不被 path/query/header 占用 && 不是保留 key (body / file)。
+	// BodyFields 是 dot-notation 拍平形式（user.name / tags[]），fallback 只关心
+	// 顶层属性，嵌套字段由调用方自己负责构造。
+	seen := make(map[string]struct{}, len(rc.Parameters.BodyFields))
+	var moved []string
+	for _, bf := range rc.Parameters.BodyFields {
+		name := bf.Name
+		if name == "" || name == "body" || name == "file" {
+			continue
+		}
+		if strings.ContainsAny(name, ".[") {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		if _, isOccupied := occupied[name]; isOccupied {
+			continue
+		}
+		if _, present := params[name]; !present {
+			continue
+		}
+		moved = append(moved, name)
+	}
+
+	if len(moved) == 0 {
+		return params
+	}
+
+	sort.Strings(moved) // 日志输出稳定，方便测试断言
+	bodyObj := make(map[string]interface{}, len(moved))
+	out := make(map[string]interface{}, len(params)-len(moved)+1)
+	for k, v := range params {
+		out[k] = v
+	}
+	for _, name := range moved {
+		bodyObj[name] = out[name]
+		delete(out, name)
+	}
+	out["body"] = bodyObj
+
+	logger.Warn("auto-wrapped flat body fields into \"body\" object; please update client to send {\"body\":{...}} explicitly, or set endpoint.strict_body_wrap=true to disable this fallback",
+		zap.String("method", rc.Method),
+		zap.String("path", rc.Path),
+		zap.Strings("fields", moved),
+	)
+	return out
 }
 
 // validateRequiredParams 检查 OpenAPI 标了 required=true 的所有参数

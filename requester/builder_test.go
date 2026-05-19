@@ -175,3 +175,132 @@ func TestValidateRequiredParams(t *testing.T) {
 		assert.NoError(t, err)
 	})
 }
+
+func TestAutoWrapBodyFields(t *testing.T) {
+	// 一个典型的 POST 工具：body schema = {msg, count}，没有任何 path/query/header
+	// 字段，此场景下顶层平铺的 msg/count 都应该被自动收进 body。
+	simple := &RouteConfig{
+		Method: "POST",
+		Path:   "/echo",
+		Parameters: Params{
+			BodyFields: []BodyFieldInfo{
+				{Name: "msg"},
+				{Name: "count"},
+			},
+		},
+	}
+
+	t.Run("flat top-level body fields are auto-wrapped", func(t *testing.T) {
+		params := map[string]interface{}{
+			"msg":   "hello",
+			"count": 7,
+		}
+		out := autoWrapBodyFields(simple, params)
+		body, ok := out["body"].(map[string]interface{})
+		require.True(t, ok, "expected body to be wrapped into a map")
+		assert.Equal(t, "hello", body["msg"])
+		assert.Equal(t, 7, body["count"])
+		_, msgAtTop := out["msg"]
+		_, countAtTop := out["count"]
+		assert.False(t, msgAtTop, "msg should be moved out of the top level")
+		assert.False(t, countAtTop, "count should be moved out of the top level")
+	})
+
+	t.Run("explicit body object is preserved as-is", func(t *testing.T) {
+		params := map[string]interface{}{
+			"body": map[string]interface{}{"msg": "explicit", "count": 1},
+		}
+		out := autoWrapBodyFields(simple, params)
+		body, ok := out["body"].(map[string]interface{})
+		require.True(t, ok)
+		assert.Equal(t, "explicit", body["msg"])
+		assert.Equal(t, 1, body["count"])
+	})
+
+	t.Run("missing body fields skip wrapping silently", func(t *testing.T) {
+		params := map[string]interface{}{}
+		out := autoWrapBodyFields(simple, params)
+		_, hasBody := out["body"]
+		assert.False(t, hasBody, "no fields to move → no body should be created")
+	})
+
+	// 字段名冲突场景：path 和 body 都叫 id，不应当把 id 搬走（按 path 路由）。
+	conflict := &RouteConfig{
+		Method: "POST",
+		Path:   "/users/{id}",
+		Parameters: Params{
+			PathParams: []PathParamInfo{{Name: "id", Required: true}},
+			BodyFields: []BodyFieldInfo{
+				{Name: "id"},
+				{Name: "name"},
+			},
+		},
+	}
+
+	t.Run("conflicting field names are routed by location precedence", func(t *testing.T) {
+		params := map[string]interface{}{
+			"id":   "u-42",
+			"name": "alice",
+		}
+		out := autoWrapBodyFields(conflict, params)
+		assert.Equal(t, "u-42", out["id"], "id should remain at top level for path replacement")
+		body, ok := out["body"].(map[string]interface{})
+		require.True(t, ok)
+		assert.Equal(t, "alice", body["name"])
+		_, nameAtTop := out["name"]
+		assert.False(t, nameAtTop)
+	})
+
+	// 嵌套 body：BodyFields 里同时有 "user"（顶层）/ "user.name" / "user.age"，
+	// fallback 只看顶层名，不应当试图处理 user.name 这种 dot-notation 条目。
+	nested := &RouteConfig{
+		Method: "POST",
+		Path:   "/body-nested",
+		Parameters: Params{
+			BodyFields: []BodyFieldInfo{
+				{Name: "user"},
+				{Name: "user.name"},
+				{Name: "user.tags[]"},
+				{Name: "note"},
+			},
+		},
+	}
+
+	t.Run("nested body structures are wrapped at top level", func(t *testing.T) {
+		params := map[string]interface{}{
+			"user": map[string]interface{}{"name": "alice", "tags": []string{"a", "b"}},
+			"note": "hi",
+		}
+		out := autoWrapBodyFields(nested, params)
+		body, ok := out["body"].(map[string]interface{})
+		require.True(t, ok)
+		assert.Equal(t, "hi", body["note"])
+		assert.IsType(t, map[string]interface{}{}, body["user"])
+	})
+
+	// multipart 工具走平铺语义，不能触发 fallback。
+	multipart := &RouteConfig{
+		Method: "POST",
+		Path:   "/upload",
+		Parameters: Params{
+			FileUpload: &FileUploadConfig{FieldName: "file"},
+			FormFields: []string{"caption"},
+			BodyFields: []BodyFieldInfo{{Name: "caption"}},
+		},
+	}
+
+	t.Run("multipart uploads bypass fallback", func(t *testing.T) {
+		params := map[string]interface{}{
+			"caption": "hello",
+			"file":    "<binary>",
+		}
+		out := autoWrapBodyFields(multipart, params)
+		_, hasBody := out["body"]
+		assert.False(t, hasBody, "multipart should never auto-wrap")
+		assert.Equal(t, "hello", out["caption"])
+	})
+}
+
+// 注：autoWrapBodyFields 在 BuildRequest 入口默认是注释状态（即不启用），所以
+// 这里只直接对函数本身做单测。如果未来取消注释启用 fallback，再加端到端的
+// BuildRequest 测试覆盖即可。

@@ -9,6 +9,14 @@ import (
 	"mcp-proxy/requester"
 )
 
+// bodyWrapNote is appended to the description of any tool that exposes a
+// JSON body. It tells the LLM the call-site convention enforced by mcp-proxy:
+// body fields live under a top-level "body" key, while path/query/header
+// parameters stay flat at the top level. Without this hint weaker LLMs tend
+// to flatten body fields onto the top level, which the proxy then routes
+// into the query string instead — the canonical "body not transmitted" trap.
+const bodyWrapNote = "\nNOTE: Body parameters must be wrapped under top-level \"body\" key, e.g. {\"body\":{...}}. Path/query/header parameters stay at top level."
+
 // generateTool creates an MCP tool from a route configuration. The tool name
 // is a snake-cased "method_path" identifier; the description aggregates the
 // HTTP signature and the human description; tool options are accumulated by
@@ -16,8 +24,15 @@ import (
 func generateTool(route *requester.RouteConfig) mcp.Tool {
 	toolName := buildToolName(route.Method, route.Path)
 
+	desc := fmt.Sprintf("%s %s \n %s", route.Method, route.Path, route.Description)
+	// 只对 JSON body 工具追加包装提示，multipart (FileUpload/FormFields) 走平铺
+	// 语义，没必要也不应该包一层 body。
+	if route.Parameters.BodyOpt != nil && route.Parameters.FileUpload == nil {
+		desc = desc + bodyWrapNote
+	}
+
 	opts := []mcp.ToolOption{
-		mcp.WithDescription(fmt.Sprintf("%s %s \n %s", route.Method, route.Path, route.Description)),
+		mcp.WithDescription(desc),
 	}
 	opts = append(opts, optionsForPathParams(route.Parameters.PathParams)...)
 	opts = append(opts, optionsForQueryParams(route.Parameters.QueryParams)...)
