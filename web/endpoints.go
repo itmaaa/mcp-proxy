@@ -3,13 +3,63 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"gorm.io/gorm"
 	"mcp-proxy/config"
 	"mcp-proxy/endpoint"
 	appModels "mcp-proxy/models"
+	"mcp-proxy/registry"
 	"mcp-proxy/utils"
 )
+
+// endpointView 是 GET /mcp/api/endpoints 的响应单元,在 DB row 之上叠加
+// dashboard 关心的运行时状态。把它定义成 web 层私有结构,避免给 GORM
+// model 加非持久化字段污染存储语义。
+type endpointView struct {
+	appModels.Endpoint
+	// Status 给前端 .dot 上色用,枚举:
+	//   green  — endpoint 已启动 + 上游可达
+	//   yellow — endpoint 已启动 + 上游不可达(超时/refused/5xx)
+	//   red    — endpoint 启用但启动失败,不在 registry 里
+	//   gray   — 未启用,或刚启动尚未完成首轮探测
+	Status      string     `json:"status"`
+	ProbeAt     *time.Time `json:"probe_at,omitempty"`
+	ProbeError  string     `json:"probe_error,omitempty"`
+	ProbeMillis int64      `json:"probe_ms,omitempty"`
+}
+
+// computeEndpointStatus 把 DB 行 + registry 里的 probe 结果合成成单字
+// 状态枚举,详细规则见 endpointView.Status 的注释。
+func computeEndpointStatus(ep *appModels.Endpoint) endpointView {
+	view := endpointView{Endpoint: *ep}
+	if !ep.Enabled {
+		view.Status = "gray"
+		return view
+	}
+	entry := registry.Global.FindByService(ep.Name)
+	if entry == nil {
+		view.Status = "red"
+		return view
+	}
+	probe := entry.Probe()
+	if probe.At.IsZero() {
+		// 启动成功但 health probe 还没跑完首轮,先按"未知"展示,
+		// 几秒后会自动转绿/黄。
+		view.Status = "gray"
+		return view
+	}
+	at := probe.At
+	view.ProbeAt = &at
+	view.ProbeMillis = probe.Duration.Milliseconds()
+	if probe.OK {
+		view.Status = "green"
+	} else {
+		view.Status = "yellow"
+		view.ProbeError = probe.Err
+	}
+	return view
+}
 
 // RegisterEndpointsAPI registers endpoints routes.
 func RegisterEndpointsAPI(mux *http.ServeMux) {
@@ -30,7 +80,11 @@ func handleEndpointsCollection(w http.ResponseWriter, r *http.Request) {
 			utils.WriteInternalError(w, err.Error())
 			return
 		}
-		utils.WriteJSON(w, list)
+		views := make([]endpointView, 0, len(list))
+		for i := range list {
+			views = append(views, computeEndpointStatus(&list[i]))
+		}
+		utils.WriteJSON(w, views)
 	case http.MethodPost:
 		req, enabledSet, err := decodeEndpointWithEnabledCheck(r.Body)
 		if err != nil {

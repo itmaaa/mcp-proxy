@@ -59,6 +59,12 @@ func main() {
 	// 启动主进程 HTTP 服务，提供聚合接口
 	dashboardSrv := startDashboardServer()
 
+	// 启动上游健康探测后台 goroutine,30s 一轮(详见 endpoint/healthprobe.go)。
+	// 必须在 dashboard 启动后再起,否则首次探测的写回时点 dashboard 还
+	// 没就绪,无功——不过等一下 ticker 也无所谓。
+	healthProbe := endpoint.NewHealthProbe(0, 0)
+	healthProbe.Start(context.Background())
+
 	// 等待中断信号
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -70,6 +76,10 @@ func main() {
 		defer cancel()
 		_ = dashboardSrv.Shutdown(ctx)
 	}
+
+	// 停掉健康探测,等当前一轮收尾。Stop 内部 cancel + WaitGroup 等待,
+	// 不会比 endpointShutdownTimeout 更慢,所以放这里串行最简单。
+	healthProbe.Stop()
 
 	// 优雅关闭所有应用（各自内部会关闭其 HTTP/SSE/STDIO 服务）
 	for i, entry := range registry.Global.List() {

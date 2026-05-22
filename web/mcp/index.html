@@ -21,7 +21,11 @@
 		.sidebar-item:first-child { border-top: none; }
 		.sidebar-item:hover { background: #0b1220; }
 		.sidebar-item.active { background: #111827; }
-		.dot { width: 8px; height: 8px; border-radius: 999px; background: #60a5fa; }
+		.dot { width: 10px; height: 10px; border-radius: 999px; background: #6b7280; flex-shrink: 0; margin-top: 6px; cursor: help; }
+		.dot.dot-green  { background: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,0.18); }
+		.dot.dot-yellow { background: #eab308; box-shadow: 0 0 0 2px rgba(234,179,8,0.18); }
+		.dot.dot-red    { background: #ef4444; box-shadow: 0 0 0 2px rgba(239,68,68,0.18); }
+		.dot.dot-gray   { background: #6b7280; }
 		.item-main { display: flex; gap: 8px; }
 		.item-texts { min-width: 0; }
 		.item-actions { display: flex; gap: 6px; align-items: center; }
@@ -169,7 +173,7 @@
 				<div class="sidebar-list">
 					<div class="sidebar-item" v-for="e in filteredEndpoints" :key="e.name" :class="{active: e.name===selectedName}" @click="selectEndpoint(e.name)">
 						<div class="item-main">
-							<div class="dot"></div>
+							<div class="dot" :class="statusDotClass(e)" :title="statusTooltip(e)"></div>
 							<div class="item-texts">
 								<div class="title" style="font-size:16px">{{ e.name }}</div>
 								<div class="item-brief">{{ (e.mode||'').toUpperCase() }} · {{ e.host }}:{{ e.port }}</div>
@@ -535,6 +539,17 @@
 		mounted() {
 			this.loadCollapseState();
 			this.loadAll();
+			// 后端 health probe 默认 30s 一轮,前端拉一半频率(15s)够及时
+			// 又不会让 dashboard 看起来太"忙"。注意只刷 endpoints 状态,
+			// 不刷 /mcp/servers——后者会重置 openSet 把用户当前展开的工
+			// 具列表关掉。
+			this._statusTimer = setInterval(() => this.refreshEndpointStatus(), 15000);
+		},
+		beforeUnmount() {
+			if (this._statusTimer) {
+				clearInterval(this._statusTimer);
+				this._statusTimer = null;
+			}
 		},
 		methods: {
 			// 计算下一个可用 port
@@ -604,6 +619,27 @@
 					return String(a.path||'').localeCompare(String(b.path||''));
 				});
 				return arr;
+			},
+			// refreshEndpointStatus 只拉 /mcp/api/endpoints,把 status/probe_*
+			// 字段就地 patch 到现有 endpoints 数组,避免 loadAll() 把 servers
+			// 列表重置导致用户展开的工具卡片被收起。任何 fetch 错误都静默
+			// 忽略——状态短暂滞后比一闪一闪的红色 banner 更不烦。
+			async refreshEndpointStatus() {
+				try {
+					const res = await fetch('/mcp/api/endpoints', { headers: { 'Accept': 'application/json' } });
+					if (!res.ok) return;
+					const list = await res.json();
+					const byName = new Map(list.map(e => [e.name, e]));
+					this.endpoints.forEach(e => {
+						const fresh = byName.get(e.name);
+						if (!fresh) return;
+						e.status      = fresh.status;
+						e.probe_at    = fresh.probe_at;
+						e.probe_error = fresh.probe_error;
+						e.probe_ms    = fresh.probe_ms;
+						e.enabled     = fresh.enabled;
+					});
+				} catch (_) { /* swallow */ }
 			},
 			async loadAll() {
 				this.loading = true; this.error = ''; this.epError = '';
@@ -718,6 +754,36 @@
 			},
 			applyEpFilter() {
 				// 仅触发重新计算 filteredEndpoints
+			},
+			// statusDotClass / statusTooltip 把后端 /mcp/api/endpoints 返回的
+			// status (green/yellow/red/gray) 映射成 sidebar 小圆点的视觉状态。
+			// 后端也可能因为序列化兼容性返回空 status,这里降级成 gray。
+			statusDotClass(e) {
+				const s = (e && e.status) || 'gray';
+				if (s === 'green' || s === 'yellow' || s === 'red') return 'dot-' + s;
+				return 'dot-gray';
+			},
+			statusTooltip(e) {
+				if (!e) return '';
+				const s = e.status || 'gray';
+				const probe = e.probe_at ? ` · last probe ${this.formatRelative(e.probe_at)}` : '';
+				switch (s) {
+					case 'green':  return `上游在线${probe}`;
+					case 'yellow': return `上游不可达: ${e.probe_error || 'unknown'}${probe}`;
+					case 'red':    return 'endpoint 启动失败 · 检查 spec / 端口冲突 / 上游可达性后重载';
+					case 'gray':
+					default:
+						if (!e.enabled) return '已禁用';
+						return '等待首次健康探测...';
+				}
+			},
+			formatRelative(iso) {
+				const t = Date.parse(iso);
+				if (Number.isNaN(t)) return iso;
+				const diff = Math.max(0, Math.round((Date.now() - t) / 1000));
+				if (diff < 60) return diff + 's ago';
+				if (diff < 3600) return Math.round(diff / 60) + 'm ago';
+				return Math.round(diff / 3600) + 'h ago';
 			},
 			isEndpointBusy(name, action) {
 				return !!this.endpointActionBusy[`${name}:${action}`];
