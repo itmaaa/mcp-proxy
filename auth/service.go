@@ -63,36 +63,36 @@ func NewService(cfg *config.AppAuthConfig) (*Service, error) {
 	}, nil
 }
 
-// Authenticate middleware validates JWT token
-func (s *Service) Authenticate() func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			logger.Debug("Authenticate middleware request",
-				zap.String("method", r.Method),
-				zap.String("url", r.URL.String()),
-				zap.String("remote_addr", r.RemoteAddr),
-				zap.String("user_agent", r.UserAgent()),
-			)
-			token := extractToken(r)
-			if token == "" {
-				writeError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
-				return
-			}
+// Authenticate 是标准的 net/http 中间件签名(func(http.Handler) http.Handler),
+// 把 next 包一层 JWT 校验后返回。直接以 method value `s.Authenticate` 形式传
+// 给链式组合 API(chi.Use 等)也是兼容的。
+func (s *Service) Authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		logger.Debug("Authenticate middleware request",
+			zap.String("method", r.Method),
+			zap.String("url", r.URL.String()),
+			zap.String("remote_addr", r.RemoteAddr),
+			zap.String("user_agent", r.UserAgent()),
+		)
+		token := extractToken(r)
+		if token == "" {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
+			return
+		}
 
-			client, err := s.provider.ValidateAccessToken(r.Context(), token)
-			if err != nil {
-				writeError(w, http.StatusUnauthorized, "invalid_token", err.Error())
-				return
-			}
+		client, err := s.provider.ValidateAccessToken(r.Context(), token)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid_token", err.Error())
+			return
+		}
 
-			ctx := context.WithValue(r.Context(), AuthContextKey, &AuthInfo{
-				AppID:   client.AppID,
-				AppName: client.Name,
-				Token:   token,
-			})
-			next.ServeHTTP(w, r.WithContext(ctx))
+		ctx := context.WithValue(r.Context(), AuthContextKey, &AuthInfo{
+			AppID:   client.AppID,
+			AppName: client.Name,
+			Token:   token,
 		})
-	}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 // extractToken extracts the Bearer token from the request

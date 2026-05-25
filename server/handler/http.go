@@ -16,7 +16,7 @@ func CreateHTTPHandler(auth *auth.Service, mcpHandler http.Handler) http.Handler
 	mux.HandleFunc("/health", ServeHealth)
 
 	if auth != nil {
-		mux.Handle("/", auth.Authenticate()(mcpHandler))
+		mux.Handle("/", auth.Authenticate(mcpHandler))
 	} else {
 		mux.Handle("/", mcpHandler)
 	}
