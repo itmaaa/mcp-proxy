@@ -1,0 +1,616 @@
+openapi: 3.0.3
+info:
+  title: MCP Proxy Dashboard API
+  description: |
+    Dashboard 管理接口，用于配置 MCP Proxy 中的 endpoints、tools、app clients
+    并查询当前所有运行中 MCP server 的聚合信息。
+
+    所有接口默认绑定在 dashboard 端口（默认 `0.0.0.0:18081`），与各 endpoint
+    自身监听的业务端口分离。
+  version: "1.0.0"
+
+servers:
+  - url: http://localhost:18081
+    description: 默认 dashboard 地址（开发环境）
+
+tags:
+  - name: endpoints
+    description: 上游 endpoint（即一组 swagger 文档对应的 MCP server）的增删改查
+  - name: tools
+    description: 单个 endpoint 内 swagger path 级别的工具开关
+  - name: servers
+    description: 当前已启动的 MCP server 与其 tool 的聚合视图
+  - name: app-clients
+    description: 应用层 client 凭证管理（仅在 AppAuth.Enabled=true 时生效）
+  - name: auth
+    description: 应用 client 鉴权与 token 颁发
+  - name: metrics
+    description: Prometheus 抓取端点
+
+paths:
+  /mcp/api/endpoints:
+    get:
+      tags: [endpoints]
+      summary: 列出所有 endpoint
+      description: 返回 DB 中所有 endpoint，并附带运行时探活状态（status / probe_at / probe_ms / probe_error）。
+      responses:
+        "200":
+          description: endpoint 列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EndpointView"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [endpoints]
+      summary: 创建 endpoint
+      description: |
+        新建一个 endpoint。如果未传 `port`，会自动从已有最大端口+1 开始
+        探测可用端口。新建默认 `enabled=true`，会立即拉起对应的 MCP server。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndpointInput"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  port:   { type: integer, example: 18901 }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /mcp/api/endpoints/{name}:
+    parameters:
+      - $ref: "#/components/parameters/EndpointName"
+    get:
+      tags: [endpoints]
+      summary: 获取单个 endpoint
+      responses:
+        "200":
+          description: endpoint 详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Endpoint"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [endpoints]
+      summary: 更新 endpoint
+      description: |
+        全量更新 endpoint 字段。请求体里若不包含 `enabled` 字段，则保留原值；
+        若包含，则按传入值落库（注意：`enabled=false` 必须显式写入字段，
+        不能省略）。`port` 为 0 时保留原端口。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndpointInput"
+      responses:
+        "200":
+          $ref: "#/components/responses/StatusOK"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [endpoints]
+      summary: 删除 endpoint
+      description: 停止对应 MCP server，并连带清理 swagger_docs / swagger_paths 行。
+      responses:
+        "200":
+          $ref: "#/components/responses/StatusOK"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /mcp/api/endpoints/{name}/enabled:
+    parameters:
+      - $ref: "#/components/parameters/EndpointName"
+    put:
+      tags: [endpoints]
+      summary: 开启/关闭 endpoint
+      description: 切换 endpoint 的运行状态。从 `false → true` 时会拉起 MCP server，反之会优雅关闭。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: 切换成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:  { type: string, example: ok }
+                  enabled: { type: boolean }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /mcp/api/endpoints/{name}/reload:
+    parameters:
+      - $ref: "#/components/parameters/EndpointName"
+    post:
+      tags: [endpoints]
+      summary: 重新加载 swagger 文档
+      description: 清掉缓存的 swagger_docs 行后重新拉取 + 重启 MCP server。endpoint 必须处于 enabled 状态。
+      responses:
+        "200":
+          $ref: "#/components/responses/StatusOK"
+        "400":
+          description: endpoint 未启用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /mcp/api/tools:
+    get:
+      tags: [tools]
+      summary: 列出 swagger path 开关
+      parameters:
+        - in: query
+          name: service
+          schema: { type: string }
+          description: 按 endpoint name 过滤；省略时返回全量
+      responses:
+        "200":
+          description: path 开关列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SwaggerPath"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [tools]
+      summary: 切换单个 path 的开关
+      description: 改写 `swagger_paths` 表里 `(service_name, path)` 这条记录的 enabled 列，并触发对应 MCP server 重启以让改动生效。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_name, path, enabled]
+              properties:
+                service_name: { type: string, example: catalog }
+                path:         { type: string, example: /api/v1/foo }
+                enabled:      { type: boolean }
+      responses:
+        "200":
+          $ref: "#/components/responses/StatusOK"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /mcp/servers:
+    get:
+      tags: [servers]
+      summary: 当前所有 MCP server 的聚合信息
+      description: 返回每个已启动 endpoint 的 server 元数据 + 它所暴露的全部 tool 详情（含参数、示例）。前端 dashboard 主要消费它。
+      responses:
+        "200":
+          description: server 列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServerInfo"
+
+  /mcp/api/app-clients:
+    get:
+      tags: [app-clients]
+      summary: 列出 app client
+      description: |
+        仅在配置中 `app_auth.enabled=true` 时挂载。响应里 `app_secret`
+        会被替换成 `***`，需要明文请走创建接口的返回值。
+      responses:
+        "200":
+          description: app client 列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AppClient"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [app-clients]
+      summary: 创建 app client
+      description: 自动生成 `app_id`（前缀 `app_` + 8 字节随机）和 `app_secret`，仅在创建响应里返回明文 secret。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:        { type: string, example: my-app }
+                description: { type: string }
+      responses:
+        "200":
+          description: 创建成功，含明文 app_secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppClient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /mcp/api/app-clients/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: integer, format: int64 }
+        description: 数据库主键
+    get:
+      tags: [app-clients]
+      summary: 获取 app client
+      responses:
+        "200":
+          description: app client 详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppClient"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [app-clients]
+      summary: 更新 app client
+      description: 仅 `name` / `description` / `enabled` 可改；`app_id` / `app_secret` 不可变。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:        { type: string }
+                description: { type: string }
+                enabled:     { type: boolean }
+      responses:
+        "200":
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppClient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [app-clients]
+      summary: 删除 app client
+      responses:
+        "204": { description: 删除成功 }
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /auth/token:
+    post:
+      tags: [auth]
+      summary: 颁发应用访问 token
+      description: |
+        用 `app_id` + `app_secret` 换取一个 JWT。`app_auth.enabled=false` 时
+        本接口仍然挂载，但会返回固定的 `dummy-token`，便于本地联调。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, app_secret]
+              properties:
+                app_id:     { type: string, example: app_12345678 }
+                app_secret: { type: string, example: 6f5f8a... }
+      responses:
+        "200":
+          description: token 颁发成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  expires_in:   { type: integer, format: int64, description: 单位：秒 }
+                  token_type:   { type: string, example: Bearer }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: 凭证无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /metrics:
+    get:
+      tags: [metrics]
+      summary: Prometheus 抓取端点
+      description: 输出 `mcp_proxy_upstream_*` 自定义指标 + client_golang 默认 `go_*` / `process_*` 指标。
+      responses:
+        "200":
+          description: Prometheus 文本格式
+          content:
+            text/plain:
+              schema: { type: string }
+
+components:
+  parameters:
+    EndpointName:
+      in: path
+      name: name
+      required: true
+      schema: { type: string }
+      description: endpoint 主键名
+
+  responses:
+    StatusOK:
+      description: 操作成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: { type: string, example: ok }
+    BadRequest:
+      description: 请求参数非法
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: 服务端错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:             { type: string, example: invalid_request }
+        error_description: { type: string, example: name required }
+
+    Endpoint:
+      type: object
+      description: 上游服务接入定义
+      properties:
+        name:
+          type: string
+          description: 主键，唯一名字
+        enabled:    { type: boolean }
+        version:    { type: string }
+        mode:
+          type: string
+          enum: [http, sse, stdio]
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        host:       { type: string, default: 0.0.0.0 }
+        timeout:
+          type: string
+          description: 形如 `30s` / `1m` / `2h`
+          default: 10s
+        base_url:    { type: string, format: uri }
+        gateway_url: { type: string, format: uri }
+        doc_path:    { type: string, example: /swagger/doc.json }
+        auth_type:
+          type: string
+          enum: [none, basic, bearer, api_key]
+          default: none
+        auth_config:
+          type: object
+          additionalProperties: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      required: [name, base_url]
+
+    EndpointInput:
+      allOf:
+        - $ref: "#/components/schemas/Endpoint"
+        - type: object
+          description: |
+            创建/更新 endpoint 的请求体。`port` 省略时由后端自动选择。
+            创建时若不传 `enabled`，默认为 true。
+
+    EndpointView:
+      allOf:
+        - $ref: "#/components/schemas/Endpoint"
+        - type: object
+          description: 在 endpoint 之上叠加运行时探活状态
+          properties:
+            status:
+              type: string
+              enum: [green, yellow, red, gray]
+              description: |
+                * green  — endpoint 启动 + 上游可达
+                * yellow — endpoint 启动 + 上游不可达（超时/refused/5xx）
+                * red    — endpoint 启用但启动失败，不在 registry 里
+                * gray   — 未启用，或刚启动尚未完成首轮探测
+            probe_at:
+              type: string
+              format: date-time
+              description: 上一次探活时间戳
+            probe_error: { type: string }
+            probe_ms:
+              type: integer
+              format: int64
+              description: 上一次探活耗时（毫秒）
+
+    SwaggerPath:
+      type: object
+      properties:
+        id:           { type: integer, format: int64 }
+        ServiceName:  { type: string }
+        Path:         { type: string }
+        Enabled:      { type: boolean }
+        CreatedAt:    { type: string, format: date-time }
+        UpdatedAt:    { type: string, format: date-time }
+
+    AppClient:
+      type: object
+      properties:
+        ID:          { type: integer, format: int64 }
+        AppID:       { type: string, example: app_12345678 }
+        AppSecret:
+          type: string
+          description: 仅创建接口返回明文，其余接口里恒为 `***`
+        Name:        { type: string }
+        Description: { type: string }
+        Enabled:     { type: boolean }
+        CreatedAt:   { type: string, format: date-time }
+        UpdatedAt:   { type: string, format: date-time }
+
+    QueryParamInfo:
+      type: object
+      properties:
+        name:        { type: string }
+        description: { type: string }
+        required:    { type: boolean }
+        type:        { type: string, description: JSON-Schema 主类型 }
+        items_type:  { type: string, description: 当 type=array 时元素的主类型 }
+
+    HeaderParamInfo:
+      type: object
+      properties:
+        name:        { type: string }
+        description: { type: string }
+        required:    { type: boolean }
+        type:        { type: string }
+
+    BodyFieldInfo:
+      type: object
+      properties:
+        name:        { type: string }
+        type:        { type: string }
+        required:    { type: boolean }
+        description: { type: string }
+
+    FileUploadInfo:
+      type: object
+      properties:
+        field_name:    { type: string }
+        allowed_types:
+          type: array
+          items: { type: string }
+        max_size:
+          type: integer
+          format: int64
+          description: 单位：字节
+
+    ToolInfo:
+      type: object
+      description: 单个 tool 的展示快照
+      properties:
+        name:              { type: string }
+        description:       { type: string }
+        method:
+          type: string
+          enum: [GET, POST, PUT, PATCH, DELETE]
+        path:              { type: string }
+        full_url:          { type: string, format: uri }
+        gateway_url:       { type: string, format: uri }
+        route_description: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        parameters:
+          type: object
+          additionalProperties: { type: string }
+        query_params:
+          type: array
+          items: { $ref: "#/components/schemas/QueryParamInfo" }
+        header_params:
+          type: array
+          items: { $ref: "#/components/schemas/HeaderParamInfo" }
+        body_fields:
+          type: array
+          items: { $ref: "#/components/schemas/BodyFieldInfo" }
+        form_fields:
+          type: array
+          items: { type: string }
+        file_upload:       { $ref: "#/components/schemas/FileUploadInfo" }
+        has_request_body:  { type: boolean }
+        request_example:   { description: 复制即可跑的调用 args 模板 }
+        response_examples:
+          type: object
+          additionalProperties: true
+          description: 按 HTTP 状态码（"200"/"default"/"4XX"）分组的响应 example
+        enabled: { type: boolean }
+
+    ServerInfo:
+      type: object
+      properties:
+        server_name:     { type: string }
+        server_version:  { type: string }
+        host:            { type: string }
+        port:            { type: integer }
+        mode:
+          type: string
+          enum: [http, sse, stdio]
+        endpoint_name:    { type: string }
+        endpoint_version: { type: string }
+        base_url:         { type: string, format: uri }
+        gateway_url:      { type: string, format: uri }
+        doc_path:         { type: string }
+        tools:
+          type: array
+          items: { $ref: "#/components/schemas/ToolInfo" }

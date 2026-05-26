@@ -116,6 +116,7 @@ func startDashboardServer() *http.Server {
 	web.RegisterToolsAPI(mux)
 	web.RegisterAppClientsAPI(mux)
 	web.RegisterServersAPI(mux)
+	web.RegisterOpenAPIDocs(mux)
 	web.RegisterWebAssets(mux)
 
 	// Register auth token route if AppAuth is enabled
