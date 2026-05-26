@@ -67,6 +67,7 @@
 		.badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 9999px; color: #e5e7eb; border: 1px solid #1f2937; }
 		.badge-on { background: #166534; }
 		.badge-off { background: #3f3f46; color: #a1a1aa; border-color: #27272a; }
+		.badge-disabled { opacity: .5; }
 		.tool.disabled { opacity: .55; }
 		.toggle-enable { position: absolute; top: 10px; right: 12px; }
 		.badge-get { background: #14532d; }
@@ -102,6 +103,38 @@
 		.collapsible-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; user-select: none; }
 		.collapsible-head:hover { background: #0f172a; }
 		.collapsible-title { font-weight: 600; color: #cbd5e1; font-size: 13px; }
+
+		/* 管理员开关 ----------------------------------------------------- */
+		.admin-bar { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 13px; color: #cbd5e1; }
+
+		/* 头像：圆形 SVG（NFT 风格模糊渐变）+ 状态环 + 角标 */
+		.admin-avatar { position: relative; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; transition: transform .15s ease, box-shadow .15s ease; border: 2px solid transparent; overflow: visible; }
+		.admin-avatar img { width: 100%; height: 100%; border-radius: 50%; display: block; }
+		.admin-avatar:hover  { transform: translateY(-1px); }
+		.admin-avatar.admin    { border-color: #fbbf24; box-shadow: 0 0 10px rgba(251,191,36,.55); }
+		.admin-avatar.readonly { border-color: #475569; }
+		.admin-avatar.readonly:hover { border-color: #93c5fd; box-shadow: 0 0 8px rgba(147,197,253,.35); }
+		.admin-avatar .dot-badge { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #0b1020; }
+		.admin-avatar.admin .dot-badge    { background: #fbbf24; }
+		.admin-avatar.readonly .dot-badge { background: #64748b; }
+
+		.admin-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; border: 1px solid #1f2937; background: #0b1220; color: #9ca3af; font-weight: 600; letter-spacing: .3px; }
+		.admin-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+		.admin-pill.admin     { background: #4c1d95; color: #ede9fe; border-color: #6d28d9; }
+		.admin-pill.admin::before    { background: #fbbf24; box-shadow: 0 0 6px #fbbf24; }
+		.admin-pill.readonly  { background: #1f2937; color: #cbd5e1; border-color: #334155; }
+		.admin-pill.readonly::before { background: #64748b; }
+		.admin-clickable { cursor: pointer; transition: filter .15s ease, transform .15s ease; }
+		.admin-clickable:hover { filter: brightness(1.15); transform: translateY(-1px); }
+
+		/* 头像 hover 时浮出的小气泡，比浏览器原生 title 更显眼也更可控 */
+		.admin-tip { position: absolute; top: 110%; right: 0; white-space: nowrap; background: #0b1220; color: #e5e7eb; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 20; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+		.admin-avatar:hover .admin-tip { opacity: 1; }
+		.admin-btn { background: #1e3a5f; border: 1px solid #31557f; color: #e5e7eb; border-radius: 8px; padding: 5px 12px; cursor: pointer; font-size: 13px; }
+		.admin-btn.exit { background: #5c4518; border-color: #7a5b22; }
+		.admin-btn:disabled { opacity: .55; cursor: default; }
+		header { display: flex; align-items: center; }
+		header h1 { flex: 0 0 auto; }
 		.collapsible-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 		.collapsible-meta .tag { padding: 1px 8px; font-size: 11px; }
 		.caret-sm { width: 8px; height: 8px; border-right: 2px solid #93c5fd; border-bottom: 2px solid #93c5fd; transform: rotate(-45deg); transition: transform .15s ease; }
@@ -161,13 +194,25 @@
 		<h1>MCP Proxy - Server</h1>
 	</header>
 	<main id="app">
+		<div class="admin-bar" v-if="adminRequired" style="margin: 0 0 14px 0; justify-content: flex-end;">
+			<div class="admin-avatar"
+				:class="adminMode ? 'admin' : 'readonly'"
+				@click="adminMode ? exitAdmin() : promptAdminKey()">
+				<img :src="avatarSvg" alt="avatar" @error="onAvatarError" />
+				<span class="dot-badge"></span>
+				<span class="admin-tip">{{ adminMode ? 'Switch to read-only' : 'Switch to admin' }}</span>
+			</div>
+			<span class="admin-pill" :class="adminMode ? 'admin' : 'readonly'">
+				{{ adminMode ? 'ADMIN' : 'READ-ONLY' }}
+			</span>
+		</div>
 		<div class="split">
 			<!-- 左侧：Endpoints 列表 -->
 			<div class="sidebar">
 				<div class="col-head">Endpoints</div>
 				<div class="sidebar-header" style="gap:6px;">
 					<input class="input-sm" placeholder="搜索 endpoint..." v-model.trim="epQuery" @input="applyEpFilter" style="flex:1" />
-					<button class="btn-sm" @click="openCreate">新建</button>
+					<button class="btn-sm" @click="openCreate" :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">新建</button>
 				</div>
 				<div v-if="epNotice" class="small" style="padding:8px 12px;border-bottom:1px solid #1f2937;">{{ epNotice }}</div>
 				<div class="sidebar-list">
@@ -183,10 +228,10 @@
 							</div>
 						</div>
 						<div class="item-actions endpoint-actions" @click.stop>
-							<button class="action action-edit" @click="openEdit(e)">编辑</button>
-							<button class="action" :class="e.enabled ? 'action-toggle' : 'action-toggle-off'" @click="toggleEndpointEnabled(e)" :disabled="isEndpointBusy(e.name, 'toggle')">{{ isEndpointBusy(e.name, 'toggle') ? '处理中' : (e.enabled ? '启用' : '禁用') }}</button>
-							<button class="action action-reload" @click="reloadEndpoint(e)" :disabled="!e.enabled || isEndpointBusy(e.name, 'reload')">{{ isEndpointBusy(e.name, 'reload') ? '重载中' : '重载' }}</button>
-							<button class="action action-delete" @click="confirmDelete(e)">删除</button>
+							<button class="action action-edit"   @click="openEdit(e)"              :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">编辑</button>
+							<button class="action" :class="e.enabled ? 'action-toggle' : 'action-toggle-off'" @click="toggleEndpointEnabled(e)" :disabled="!canWrite || isEndpointBusy(e.name, 'toggle')" :title="canWrite ? '' : '只读模式：请先切换为管理员'">{{ isEndpointBusy(e.name, 'toggle') ? '处理中' : (e.enabled ? '启用' : '禁用') }}</button>
+							<button class="action action-reload" @click="reloadEndpoint(e)"        :disabled="!canWrite || !e.enabled || isEndpointBusy(e.name, 'reload')" :title="canWrite ? '' : '只读模式：请先切换为管理员'">{{ isEndpointBusy(e.name, 'reload') ? '重载中' : '重载' }}</button>
+							<button class="action action-delete" @click="confirmDelete(e)"         :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">删除</button>
 						</div>
 					</div>
 					<div v-if="filteredEndpoints.length===0" class="small" style="padding:10px 12px;">暂无 Endpoint</div>
@@ -228,7 +273,11 @@
 								<div v-if="!Array.isArray(filterToolsFor(srv)) || filterToolsFor(srv).length === 0" class="small">无匹配工具</div>
 								<div v-else class="tools">
 									<div class="tool" v-for="(t, j) in filterToolsFor(srv)" :key="j" :class="{disabled: !t.enabled}">
-										<span class="badge toggle-enable" :class="t.enabled ? 'badge-on' : 'badge-off'" style="cursor:pointer" @click.stop="togglePath(srv.endpoint_name, t.path, !t.enabled)">
+										<span class="badge toggle-enable"
+											:class="[t.enabled ? 'badge-on' : 'badge-off', canWrite ? '' : 'badge-disabled']"
+											:style="{ cursor: canWrite ? 'pointer' : 'not-allowed' }"
+											:title="canWrite ? '' : '只读模式：请先切换为管理员'"
+											@click.stop="canWrite && togglePath(srv.endpoint_name, t.path, !t.enabled)">
 											{{ t.enabled ? '启用' : '禁用' }}
 										</span>
 										<div class="tool-head">
@@ -468,7 +517,7 @@
 				</div>
 				<div style="padding:12px 16px; border-top:1px solid #1f2937; display:flex; gap:8px; justify-content:flex-end;">
 					<button class="action" @click="closeModal">取消</button>
-					<button class="action" @click="saveModal">保存</button>
+					<button class="action" @click="saveModal" :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">保存</button>
 				</div>
 			</div>
 		</div>
@@ -487,6 +536,15 @@
 				openSet: new Set([0]),
 				endpointActionBusy: {},
 				epNotice: '',
+				// 管理员鉴权状态：
+				//   adminRequired - 后端 config.dashboard.admin_key 是否非空
+				//   adminMode     - 当前会话是否已切到管理员（key 存在 sessionStorage）
+				adminRequired: false,
+				adminMode: false,
+				// NFT 风格头像：每次会话随机一个 seed，sessionStorage 持久化避免页内刷新就换
+				avatarSeed: null,
+				// CDN（DiceBear）拉不到时切到本地色斑兜底
+				avatarFallback: false,
 				// Tool 卡片二级折叠状态：Request / Response / Field details
 				// Set<string>，元素是 toolKey(srv, t) 形如 "endpoint::METHOD:/path"
 				// 默认全空 = 全部折叠；用户主动点开会持久化到 localStorage
@@ -508,6 +566,27 @@
 			};
 		},
 		computed: {
+			// canWrite 集中表达"当前是否允许发起写操作"。后端没配 admin_key
+			// 时 adminRequired=false，所有人都能写；配了之后必须切到管理员
+			// 才放行。所有 mutation 按钮的 :disabled 都绑这里，避免散落判断。
+			canWrite() {
+				return !this.adminRequired || this.adminMode;
+			},
+			// avatarSvg 用 seed 调 DiceBear（开源 NFT 风格头像服务）。
+			// 不同 style 对应不同卡通风格——adventurer / bottts / pixel-art /
+			// micah / lorelei / open-peeps 等都自带十几种特征随机组合。
+			// 如果 CDN 拉不到（离线 / 内网），onAvatarError 兜底切回本地
+			// 生成的色斑 SVG。
+			avatarSvg() {
+				if (this.avatarFallback) {
+					return 'data:image/svg+xml;utf8,' + encodeURIComponent(this.makeAvatarSvg(this.avatarSeed || 0));
+				}
+				const styles = ['adventurer', 'bottts-neutral', 'micah', 'lorelei', 'open-peeps', 'big-smile', 'avataaars-neutral'];
+				const style = styles[(this.avatarSeed || 0) % styles.length];
+				const seed = encodeURIComponent(String(this.avatarSeed || 0));
+				// backgroundType=gradientLinear 自带模糊渐变底，更贴近 NFT 卡片质感
+				return `https://api.dicebear.com/9.x/${style}/svg?seed=${seed}&backgroundType=gradientLinear&radius=50`;
+			},
 			filteredEndpoints() {
 				const q = (this.epQuery || '').toLowerCase();
 				if (!q) return this.endpoints;
@@ -538,7 +617,8 @@
 		},
 		mounted() {
 			this.loadCollapseState();
-			this.loadAll();
+			this.ensureAvatarSeed();
+			this.loadAdminStatus().then(() => this.loadAll());
 			// 后端 health probe 默认 30s 一轮,前端拉一半频率(15s)够及时
 			// 又不会让 dashboard 看起来太"忙"。注意只刷 endpoints 状态,
 			// 不刷 /mcp/servers——后者会重置 openSet 把用户当前展开的工
@@ -552,6 +632,128 @@
 			}
 		},
 		methods: {
+			// ---------------------------------------------------------------
+			// NFT 风格头像生成
+			// ---------------------------------------------------------------
+			// 用 seed 驱动一个简易 LCG，让"取色 / 圆位置"都是确定可重现的；
+			// 这样同一会话内 (seed 固定) 头像不抖，跨会话又能随机换。
+			rngFromSeed(seed) {
+				let s = (seed | 0) || 1;
+				return () => {
+					s = (s * 1664525 + 1013904223) | 0;
+					return ((s >>> 0) % 100000) / 100000;
+				};
+			},
+			ensureAvatarSeed() {
+				let s = sessionStorage.getItem('mcp_avatar_seed');
+				if (!s) {
+					s = String(Math.floor(Math.random() * 1e9) + 1);
+					sessionStorage.setItem('mcp_avatar_seed', s);
+				}
+				this.avatarSeed = Number(s);
+				this.avatarFallback = false;
+			},
+			onAvatarError() {
+				// CDN 不可达时一次性退回本地色斑头像，避免持续 404
+				this.avatarFallback = true;
+			},
+			// 6 套预设调色板，对应不同"NFT 卡片"质感（夕阳 / 蓝紫 / 翡翠 /
+			// 樱花 / 暗夜霓虹 / 火焰）。seed 决定用哪套 + 三个色斑的位置。
+			makeAvatarSvg(seed) {
+				const palettes = [
+					['#ff6b6b','#ffd93d','#6bcB77','#4d96ff'],
+					['#8338ec','#3a86ff','#ff006e','#fb5607'],
+					['#06d6a0','#118ab2','#073b4c','#ffd166'],
+					['#f72585','#b5179e','#7209b7','#3a0ca3'],
+					['#0ff0fc','#7b2cbf','#ff007a','#39ff14'],
+					['#ff7e5f','#feb47b','#ffcc70','#c06c84'],
+				];
+				const rng = this.rngFromSeed(seed);
+				const pal = palettes[Math.floor(rng() * palettes.length)];
+				const blob = (i) => {
+					const cx = 20 + rng() * 60;
+					const cy = 20 + rng() * 60;
+					const r  = 25 + rng() * 30;
+					return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${pal[i % pal.length]}" />`;
+				};
+				const bg = pal[Math.floor(rng() * pal.length)];
+				return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`
+					+ `<defs><filter id="b"><feGaussianBlur stdDeviation="9"/></filter></defs>`
+					+ `<rect width="100" height="100" fill="${bg}"/>`
+					+ `<g filter="url(#b)">${blob(0)}${blob(1)}${blob(2)}${blob(3)}</g>`
+					+ `</svg>`;
+			},
+
+			// ---------------------------------------------------------------
+			// 管理员鉴权 / 统一 fetch 包装
+			// ---------------------------------------------------------------
+			adminKey() { return sessionStorage.getItem('mcp_admin_key') || ''; },
+			// apiFetch 是所有 dashboard 请求的入口：自动给非 GET 请求带上
+			// X-Admin-Key 头；遇到 403 时清掉本地 key 并重新弹框，方便用户
+			// 在 key 失效或后端轮换 key 后立即恢复。
+			async apiFetch(url, opts = {}) {
+				const headers = Object.assign({}, opts.headers || {});
+				const method = (opts.method || 'GET').toUpperCase();
+				const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
+				if (isMutation) {
+					if (this.adminRequired && !this.adminMode) {
+						alert('当前是只读模式，请先切换为管理员再操作。');
+						// 用 403 占位 Response 让上游 res.ok 判空逻辑直接走错误分支
+						return new Response('admin required', { status: 403 });
+					}
+					const k = this.adminKey();
+					if (k) headers['X-Admin-Key'] = k;
+				}
+				const res = await fetch(url, Object.assign({}, opts, { headers }));
+				if (res.status === 403 && this.adminRequired && this.adminMode) {
+					sessionStorage.removeItem('mcp_admin_key');
+					this.adminMode = false;
+					alert('管理员 key 无效或已过期，请重新输入。');
+				}
+				return res;
+			},
+			async loadAdminStatus() {
+				try {
+					const res = await fetch('/mcp/api/admin/check');
+					if (!res.ok) return;
+					const j = await res.json();
+					this.adminRequired = !!j.admin_required;
+					if (!this.adminRequired) { this.adminMode = false; return; }
+				} catch (_) { return; /* 拉不到就当无校验，至少 read 视图能用 */ }
+				// 验证已存的 key 是否仍有效
+				const k = this.adminKey();
+				if (!k) { this.adminMode = false; return; }
+				try {
+					const r = await fetch('/mcp/api/admin/check', { headers: { 'X-Admin-Key': k } });
+					const j = r.ok ? await r.json() : null;
+					this.adminMode = !!(j && j.ok);
+					if (!this.adminMode) sessionStorage.removeItem('mcp_admin_key');
+				} catch (_) { this.adminMode = false; }
+			},
+			async promptAdminKey() {
+				const k = window.prompt('请输入管理员 key：');
+				if (!k) return;
+				try {
+					const r = await fetch('/mcp/api/admin/check', { headers: { 'X-Admin-Key': k } });
+					if (!r.ok) { alert('校验请求失败 (HTTP ' + r.status + ')'); return; }
+					const j = await r.json();
+					if (!j.ok) { alert('key 不正确'); return; }
+					sessionStorage.setItem('mcp_admin_key', k);
+					this.adminMode = true;
+					// 切到管理员也换张头像，跟 exitAdmin 对称
+					sessionStorage.removeItem('mcp_avatar_seed');
+					this.ensureAvatarSeed();
+				} catch (e) {
+					alert('key 校验失败: ' + (e.message || e));
+				}
+			},
+			exitAdmin() {
+				sessionStorage.removeItem('mcp_admin_key');
+				this.adminMode = false;
+				// 退出顺手换张头像，给"身份变化"一个直观信号
+				sessionStorage.removeItem('mcp_avatar_seed');
+				this.ensureAvatarSeed();
+			},
 			// 计算下一个可用 port
 			getNextPort() {
 				if (!this.endpoints || !this.endpoints.length) return 8001;
@@ -626,7 +828,7 @@
 			// 忽略——状态短暂滞后比一闪一闪的红色 banner 更不烦。
 			async refreshEndpointStatus() {
 				try {
-					const res = await fetch('/mcp/api/endpoints', { headers: { 'Accept': 'application/json' } });
+					const res = await this.apiFetch('/mcp/api/endpoints', { headers: { 'Accept': 'application/json' } });
 					if (!res.ok) return;
 					const list = await res.json();
 					const byName = new Map(list.map(e => [e.name, e]));
@@ -645,8 +847,8 @@
 				this.loading = true; this.error = ''; this.epError = '';
 				try {
 					const [srvRes, epRes] = await Promise.all([
-						fetch('/mcp/servers', { headers: { 'Accept': 'application/json' } }),
-						fetch('/mcp/api/endpoints', { headers: { 'Accept': 'application/json' } })
+						this.apiFetch('/mcp/servers', { headers: { 'Accept': 'application/json' } }),
+						this.apiFetch('/mcp/api/endpoints', { headers: { 'Accept': 'application/json' } })
 					]);
 					if (!srvRes.ok) throw new Error('Servers HTTP ' + srvRes.status);
 					if (!epRes.ok) throw new Error('Endpoints HTTP ' + epRes.status);
@@ -716,7 +918,7 @@
 			},
 			async togglePath(service, path, enabled) {
 				try {
-					const res = await fetch('/mcp/api/tools', {
+					const res = await this.apiFetch('/mcp/api/tools', {
 						method: 'PUT',
 						headers: {'Content-Type': 'application/json'},
 						body: JSON.stringify({ service_name: service, path, enabled })
@@ -868,7 +1070,7 @@
 				};
 				const method = this.modalMode === 'create' ? 'POST' : 'PUT';
 				const url = this.modalMode === 'create' ? '/mcp/api/endpoints' : `/mcp/api/endpoints/${encodeURIComponent(this.modalForm.name)}`;
-				const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+				const res = await this.apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 				if (!res.ok) {
 					const errText = await res.text();
 					this.modalError = '保存失败: ' + (errText || 'HTTP ' + res.status);
@@ -887,7 +1089,7 @@
 						`正在重载 ${e.name}...`,
 						`重载 ${e.name} 成功`,
 						async () => {
-							const res = await fetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/reload`, { method: 'POST' });
+							const res = await this.apiFetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/reload`, { method: 'POST' });
 							if (!res.ok) throw new Error('HTTP '+res.status);
 							await this.loadAll();
 							this.selectEndpoint(e.name);
@@ -908,7 +1110,7 @@
 						`正在${targetLabel} ${e.name}...`,
 						`${targetLabel} ${e.name} 成功`,
 						async () => {
-							const res = await fetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/enabled`, {
+							const res = await this.apiFetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/enabled`, {
 								method: 'PUT',
 								headers: { 'Content-Type': 'application/json' },
 								body: JSON.stringify({ enabled: nextEnabled })
@@ -934,7 +1136,7 @@
 			async confirmDelete(e) {
 				if (!confirm(`确认删除 ${e.name} ?`)) return;
 				if (!confirm(`再次确认，删除 ${e.name} 将不可恢复。是否继续？`)) return;
-				const res = await fetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}`, { method: 'DELETE' });
+				const res = await this.apiFetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}`, { method: 'DELETE' });
 				if (!res.ok) { alert('删除失败: HTTP '+res.status); return; }
 				await this.loadAll();
 				if (this.endpoints.length) {

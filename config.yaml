@@ -16,6 +16,11 @@ app_auth:
   jwt_secret: "test-secret-key-for-development-use-32bytes-minimum"
   token_expiry: "24h"
 
+# Dashboard 管理面权限：admin_key 非空时，/mcp/api/* 上的非 GET 请求
+# 必须带 X-Admin-Key 头匹配此值；为空时不启用，前端默认就是只读视图。
+dashboard:
+  admin_key: "hhhhhhhhh"
+
 db:
   driver: "mysql"
   host: "127.0.0.1"

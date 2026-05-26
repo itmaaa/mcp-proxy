@@ -116,6 +116,7 @@ func startDashboardServer() *http.Server {
 	web.RegisterToolsAPI(mux)
 	web.RegisterAppClientsAPI(mux)
 	web.RegisterServersAPI(mux)
+	web.RegisterAdminAPI(mux)
 	web.RegisterOpenAPIDocs(mux)
 	web.RegisterWebAssets(mux)
 
@@ -128,7 +129,7 @@ func startDashboardServer() *http.Server {
 
 	httpSrv := &http.Server{
 		Addr:    addr,
-		Handler: mux,
+		Handler: web.AdminGuard(mux),
 	}
 
 	go func() {

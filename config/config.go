@@ -74,6 +74,15 @@ type AppAuthConfig struct {
 	TokenExpiry string `mapstructure:"token_expiry"` // e.g., "24h", "7d"
 }
 
+// DashboardConfig holds dashboard-specific settings.
+//
+// AdminKey gates non-GET requests on /mcp/api/* — clients must send the
+// matching value in the X-Admin-Key header. Empty string disables the
+// guard entirely (everything stays writable, matches pre-guard behavior).
+type DashboardConfig struct {
+	AdminKey string `mapstructure:"admin_key"`
+}
+
 // EndpointConfig holds endpoint configuration for runtime use
 type EndpointConfig struct {
 	Name       string            `json:"name" mapstructure:"name"`
@@ -107,10 +116,11 @@ type DBConfig struct {
 
 // Config holds configuration from config.yaml file
 type Config struct {
-	Server  ServerConfig   `mapstructure:"server"`
-	Logging LoggingConfig  `mapstructure:"logging"`
-	DB      DBConfig       `mapstructure:"db"`
-	AppAuth *AppAuthConfig `mapstructure:"app_auth"`
+	Server    ServerConfig    `mapstructure:"server"`
+	Logging   LoggingConfig   `mapstructure:"logging"`
+	DB        DBConfig        `mapstructure:"db"`
+	AppAuth   *AppAuthConfig  `mapstructure:"app_auth"`
+	Dashboard DashboardConfig `mapstructure:"dashboard"`
 }
 
 // Cfg is the global configuration singleton, set by Load.

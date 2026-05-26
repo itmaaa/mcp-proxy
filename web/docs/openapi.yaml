@@ -24,8 +24,16 @@ tags:
     description: 应用层 client 凭证管理（仅在 AppAuth.Enabled=true 时生效）
   - name: auth
     description: 应用 client 鉴权与 token 颁发
+  - name: admin
+    description: Dashboard 管理员鉴权
   - name: metrics
     description: Prometheus 抓取端点
+
+# 当 config.dashboard.admin_key 非空时，/mcp/api/* 的所有 POST/PUT/DELETE/PATCH
+# 请求都需要带 X-Admin-Key 头；GET 请求始终放行。Swagger UI 右上角 Authorize
+# 输入 key 即可。
+security:
+  - AdminKey: []
 
 paths:
   /mcp/api/endpoints:
@@ -369,6 +377,34 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /mcp/api/admin/check:
+    get:
+      tags: [admin]
+      summary: 校验管理员 key
+      description: |
+        前端用它来验证用户输入的 key 是否正确。返回 `admin_required=false`
+        表示后端没启用鉴权，前端无需弹框；返回 200 + `admin_required=true`
+        表示鉴权已开启且当前 key 有效。
+      security:
+        - AdminKey: []
+        - {}  # 后端 admin_key 为空时无需任何凭证也能调
+      responses:
+        "200":
+          description: 鉴权状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  admin_required: { type: boolean }
+                  ok:             { type: boolean }
+        "403":
+          description: key 无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /metrics:
     get:
       tags: [metrics]
@@ -382,6 +418,16 @@ paths:
               schema: { type: string }
 
 components:
+  securitySchemes:
+    AdminKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key
+      description: |
+        Dashboard 管理员凭证。值取自后端 `config.dashboard.admin_key`。
+        只有非 GET 的 `/mcp/api/*` 请求会被校验；GET / `/auth/token` /
+        `/metrics` / `/mcp/servers` 等不受影响。后端配置为空时本头不参与
+        鉴权，所有写操作默认放行（向后兼容）。
   parameters:
     EndpointName:
       in: path
