@@ -37,6 +37,11 @@ type RouteConfig struct {
 	Headers     map[string]string `json:"headers"`
 	Parameters  Params            `json:"parameters"`
 
+	// ToolName 是 parser.generateTool 派生出来的 MCP tool 名(snake_case 形式
+	// 的 method_path),由 parser 在生成 tool 后回填,让 requester 打请求/响应
+	// 日志时能直接关联到具体 tool,运维不用从 url 反推。
+	ToolName string `json:"tool_name,omitempty"`
+
 	// RequestExample 是这条 route 的"调用 args 模板"，结构跟客户端真正打到
 	// `tools/call` 时的 arguments 一样（path/query/header 顶层平铺，JSON body
 	// 裹一层 "body"，multipart 平铺）。dashboard / docs UI 用它做"复制即可

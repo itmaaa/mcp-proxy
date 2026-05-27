@@ -139,8 +139,12 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 		}
 
 		traceId := strings.ReplaceAll(uuid.New().String(), "-", "")
+		// endpoint + tool 两个字段让多 endpoint 同时打请求时,日志一行就能
+		// 对上"哪个上游 + 哪个工具",不用从 URL 反推。
 		logger.Info("发送请求",
 			zap.String("traceId", traceId),
+			zap.String("endpoint", r.instanceCfg.Endpoint.Name),
+			zap.String("tool", config.ToolName),
 			zap.String("url", req.URL),
 			zap.String("method", req.Method),
 			zap.String("content_type", req.ContentType),
@@ -171,12 +175,18 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 			time.Since(start),
 		)
 		if err != nil {
-			logger.Error("failed to execute request", zap.String("traceId", traceId), zap.Error(err))
+			logger.Error("failed to execute request",
+				zap.String("traceId", traceId),
+				zap.String("endpoint", r.instanceCfg.Endpoint.Name),
+				zap.String("tool", config.ToolName),
+				zap.Error(err))
 			return nil, err
 		}
 		bodySize, bodyField := summarizeBodyForLog(resp.Body)
 		logger.Info("收到响应",
 			zap.String("traceId", traceId),
+			zap.String("endpoint", r.instanceCfg.Endpoint.Name),
+			zap.String("tool", config.ToolName),
 			zap.Int("status", resp.StatusCode),
 			zap.Any("headers", resp.Headers),
 			zap.Int("body_size", bodySize),

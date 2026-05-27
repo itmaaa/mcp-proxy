@@ -125,6 +125,9 @@ func (p *SwaggerParser) processOperations(doc *openapi3.T) error {
 			}
 			routeConfig := createRouteConfig(path, m.Method, op)
 			tool := generateTool(routeConfig)
+			// 回填 ToolName,这样 requester 的请求/响应日志能直接打出 tool name,
+			// 跟 endpoint name 一起做"一行日志看清是哪个 endpoint 的哪个工具"。
+			routeConfig.ToolName = tool.Name
 			p.routeTools = append(p.routeTools, &RouteTool{
 				RouteConfig: routeConfig,
 				Tool:        tool,
