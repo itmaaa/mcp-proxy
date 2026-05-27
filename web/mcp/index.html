@@ -327,6 +327,31 @@
 															     价值（GET 永远是 Accept:application/json，POST 的 Content-Type
 															     已经被 RequestExample 形态覆盖）。Endpoint 级别的鉴权
 															     header 走另一条注入路径，不会出现在这里。 -->
+															<!-- Path Params 排在最前面：URL 模板里的 {id}/{userId} 是
+															     调用方必填项,顺序上也比 query/header/body 更"靠前"。
+															     OpenAPI 语义上 path 参数永远 required,这里仍按 spec
+															     原样把 required 列出来,跟其他几张表保持一致格式。 -->
+															<div class="detail detail-wide" v-if="Array.isArray(t.path_params) && t.path_params.length">
+																<div class="detail-label">Path Params <span class="small" style="color:#9ca3af;font-weight:normal;">（URL 模板中的 {占位符}，调用时按 name 传值即可，proxy 自动替换）</span></div>
+																<table class="params-table">
+																	<thead>
+																		<tr>
+																			<th>Name</th>
+																			<th>Type</th>
+																			<th>Required</th>
+																			<th>注释</th>
+																		</tr>
+																	</thead>
+																	<tbody>
+																		<tr v-for="(p, pi) in t.path_params" :key="pi">
+																			<td><span class="code">{{ p.name }}</span></td>
+																			<td>{{ p.type || '-' }}</td>
+																			<td>{{ p.required ? '是' : '否' }}</td>
+																			<td>{{ p.description || '-' }}</td>
+																		</tr>
+																	</tbody>
+																</table>
+															</div>
 															<div class="detail detail-wide" v-if="Array.isArray(t.query_params) && t.query_params.length">
 																<div class="detail-label">Query Params</div>
 																<table class="params-table">
@@ -1236,7 +1261,10 @@
 				// 注意：t.headers 不算 detail——它只是 proxy 内部加的 Accept/Content-Type，
 				// 在 UI 上刻意不渲染，参见 tool-details 区块的注释。
 				// t.header_params 才是 swagger 声明的 in:header 必传参数，要算进来。
+				// t.path_params 同理：URL 模板里的 {id} 占位符是 tool 调用必填，
+				// 漏掉它会让用户在 UI 上看不到一条关键参数线索。
 				if (!t) return false;
+				if (Array.isArray(t.path_params) && t.path_params.length) return true;
 				if (Array.isArray(t.query_params) && t.query_params.length) return true;
 				if (Array.isArray(t.header_params) && t.header_params.length) return true;
 				if (Array.isArray(t.body_fields) && t.body_fields.length) return true;

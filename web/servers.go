@@ -22,7 +22,11 @@ type ToolInfo struct {
 	RouteDescription string                     `json:"route_description,omitempty"`
 	Headers          map[string]string          `json:"headers,omitempty"`
 	Parameters       map[string]string          `json:"parameters,omitempty"`
-	QueryParams      []requester.QueryParamInfo `json:"query_params,omitempty"`
+	// PathParams 是 URL 模板里的 {id}/{userId} 这类位置参数。Swagger 标记
+	// 为 in: path 的参数会落在这里，dashboard 用它跟 query_params/body_fields
+	// 一起渲染 field details 表，告诉调用方"这个 tool 必须带 path 参数"。
+	PathParams  []requester.PathParamInfo  `json:"path_params,omitempty"`
+	QueryParams []requester.QueryParamInfo `json:"query_params,omitempty"`
 	// HeaderParams 是 swagger spec 里 `in: header` 声明的参数，调用方必须传，
 	// 跟上面 Headers（proxy 自动加的 Accept/Content-Type）是两回事。
 	HeaderParams []requester.HeaderParamInfo `json:"header_params,omitempty"`
@@ -132,6 +136,7 @@ func routeToToolInfo(s *server.Server, rt *parser.RouteTool, enabledMap map[stri
 		GatewayURL:       gatewayURL,
 		RouteDescription: rt.RouteConfig.Description,
 		Headers:          rt.RouteConfig.Headers,
+		PathParams:       rt.RouteConfig.Parameters.PathParams,
 		QueryParams:      rt.RouteConfig.Parameters.QueryParams,
 		HeaderParams:     rt.RouteConfig.Parameters.HeaderParams,
 		BodyFields:       rt.RouteConfig.Parameters.BodyFields,
