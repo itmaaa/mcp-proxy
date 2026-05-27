@@ -274,11 +274,11 @@
 								<div v-else class="tools">
 									<div class="tool" v-for="(t, j) in filterToolsFor(srv)" :key="j" :class="{disabled: !t.enabled}">
 										<span class="badge toggle-enable"
-											:class="[t.enabled ? 'badge-on' : 'badge-off', canWrite ? '' : 'badge-disabled']"
-											:style="{ cursor: canWrite ? 'pointer' : 'not-allowed' }"
+											:class="[t.enabled ? 'badge-on' : 'badge-off', (canWrite && !isToolToggleBusy(srv.endpoint_name, t.path)) ? '' : 'badge-disabled']"
+											:style="{ cursor: (canWrite && !isToolToggleBusy(srv.endpoint_name, t.path)) ? 'pointer' : 'not-allowed' }"
 											:title="canWrite ? '' : '只读模式：请先切换为管理员'"
 											@click.stop="canWrite && togglePath(srv.endpoint_name, t.path, !t.enabled)">
-											{{ t.enabled ? '启用' : '禁用' }}
+											{{ isToolToggleBusy(srv.endpoint_name, t.path) ? '处理中' : (t.enabled ? '启用' : '禁用') }}
 										</span>
 										<div class="tool-head">
 											<span class="badge" :class="badgeClass(t.method)">{{ (t.method || 'N/A').toUpperCase() }}</span>
@@ -556,6 +556,9 @@
 				// 不改这个快照,这样用户点 toggle 后刚切的卡片留在原地不会跳走;下次刷新
 				// 页面或 reload endpoint 时再重排。
 				toolOrder: {},
+				// toolToggleBusy 给 tool 启用/禁用按钮做防重 + "处理中"反馈,
+				// 跟 endpointActionBusy 同一思路。key = `${service}::${path}`。
+				toolToggleBusy: {},
 				// 每个 tool Response 当前激活的状态码（"200" / "4XX" 等）
 				activeResMap: {},
 				// 复制按钮临时反馈："req:<key>" / "res:<key>" 高亮 1.5s 后清除
@@ -943,7 +946,24 @@
 				if (!tool) return '';
 				return this.joinURLPath(this.toolBaseURL(srv), tool.path || '');
 			},
+			isToolToggleBusy(service, path) {
+				return !!this.toolToggleBusy[service + '::' + path];
+			},
+			setToolToggleBusy(service, path, busy) {
+				const key = service + '::' + path;
+				if (busy) {
+					this.toolToggleBusy = { ...this.toolToggleBusy, [key]: true };
+				} else {
+					const next = { ...this.toolToggleBusy };
+					delete next[key];
+					this.toolToggleBusy = next;
+				}
+			},
 			async togglePath(service, path, enabled) {
+				// 防重:同一 (service, path) 在请求未返回前重复点击直接忽略,
+				// 配合按钮上"处理中"文案让用户能感知到点击已生效。
+				if (this.isToolToggleBusy(service, path)) return;
+				this.setToolToggleBusy(service, path, true);
 				try {
 					const res = await this.apiFetch('/mcp/api/tools', {
 						method: 'PUT',
@@ -959,6 +979,8 @@
 					}
 				} catch (e) {
 					alert('切换失败: '+(e.message||e));
+				} finally {
+					this.setToolToggleBusy(service, path, false);
 				}
 			},
 			selectEndpoint(name) {
