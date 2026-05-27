@@ -13,6 +13,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // MockAuthManager implements the AuthManager interface for testing
@@ -340,26 +343,54 @@ func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
 		assert.NotContains(t, summary, "truncated")
 	})
 
-	t.Run("request body summary skips multipart binary", func(t *testing.T) {
-		// multipart body 含文件二进制+边界，打到日志会变成乱码/极大。
-		// 期望 summarizer 不解开它，只标占位符。
+	t.Run("body field skips empty body", func(t *testing.T) {
+		f := bodyLogField("body", nil, "")
+		assert.Equal(t, zapcore.SkipType, f.Type, "empty body must produce zap.Skip so 'body' key disappears from log line")
+	})
+
+	t.Run("body field marks multipart binary as placeholder", func(t *testing.T) {
 		body := []byte("--boundary\x00\x01\x02binary content")
-		size, summary := summarizeRequestBodyForLog(body, "multipart/form-data; boundary=boundary")
-		assert.Equal(t, len(body), size)
-		assert.Equal(t, "<multipart binary skipped>", summary)
+		f := bodyLogField("body", body, "multipart/form-data; boundary=boundary")
+		assert.Equal(t, zapcore.StringType, f.Type)
+		assert.Equal(t, "<multipart binary skipped>", f.String)
 	})
 
-	t.Run("request body summary keeps json", func(t *testing.T) {
-		body := []byte(`{"foo":"bar"}`)
-		size, summary := summarizeRequestBodyForLog(body, "application/json")
-		assert.Equal(t, len(body), size)
-		assert.Equal(t, string(body), summary)
+	t.Run("body field uses zap.Any for json so encoder skips escape noise", func(t *testing.T) {
+		body := []byte(`{"note":"abc","user":{"age":30,"name":"李超"}}`)
+		f := bodyLogField("body", body, "application/json")
+		// zap.Any 对 map[string]interface{} 走 ReflectType；JSON encoder 渲染时
+		// 不再额外转义，正好解决"日志里全是 \\\""的问题。
+		assert.Equal(t, zapcore.ReflectType, f.Type)
+		require.NotNil(t, f.Interface)
+
+		// 用 observer 端到端验证 encode 出来确实不带 \" 转义。
+		core, logs := observer.New(zap.InfoLevel)
+		log := zap.New(core)
+		log.Info("x", f)
+		entry := logs.All()[0]
+		require.Len(t, entry.Context, 1)
+		// reflect 类型在 observer 侧拿到的是原始 interface{}，断言结构化语义。
+		got, ok := entry.Context[0].Interface.(map[string]interface{})
+		require.True(t, ok, "expected map[string]interface{}, got %T", entry.Context[0].Interface)
+		assert.Equal(t, "abc", got["note"])
 	})
 
-	t.Run("request body summary returns empty for nil body", func(t *testing.T) {
-		size, summary := summarizeRequestBodyForLog(nil, "")
-		assert.Equal(t, 0, size)
-		assert.Equal(t, "", summary)
+	t.Run("body field falls back to string for non-json", func(t *testing.T) {
+		body := []byte("plain text not json")
+		f := bodyLogField("body", body, "text/plain")
+		assert.Equal(t, zapcore.StringType, f.Type)
+		assert.Equal(t, string(body), f.String)
+	})
+
+	t.Run("body field truncates oversize body", func(t *testing.T) {
+		body := make([]byte, defaultLogBodyByteThreshold*2)
+		for i := range body {
+			body[i] = 'x'
+		}
+		f := bodyLogField("body", body, "application/json")
+		assert.Equal(t, zapcore.StringType, f.Type)
+		assert.Less(t, len(f.String), len(body))
+		assert.Contains(t, f.String, "<truncated>")
 	})
 }
 

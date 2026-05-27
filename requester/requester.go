@@ -2,6 +2,7 @@ package requester
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -141,7 +142,6 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 		traceId := strings.ReplaceAll(uuid.New().String(), "-", "")
 		// endpoint + tool 两个字段让多 endpoint 同时打请求时,日志一行就能
 		// 对上"哪个上游 + 哪个工具",不用从 URL 反推。
-		reqBodySize, reqBodyField := summarizeRequestBodyForLog(req.Body, req.ContentType)
 		logger.Info("发送请求",
 			zap.String("traceId", traceId),
 			zap.String("endpoint", r.instanceCfg.Endpoint.Name),
@@ -150,8 +150,8 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 			zap.String("method", req.Method),
 			zap.String("content_type", req.ContentType),
 			zap.Any("headers", req.HttpRequest.Header),
-			zap.Int("body_size", reqBodySize),
-			zap.String("body", reqBodyField),
+			zap.Int("body_size", len(req.Body)),
+			bodyLogField("body", req.Body, req.ContentType),
 		)
 
 		// CR if u pass the context to BuildRequest, u dont need this
@@ -185,44 +185,71 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 				zap.Error(err))
 			return nil, err
 		}
-		bodySize, bodyField := summarizeBodyForLog(resp.Body)
 		logger.Info("收到响应",
 			zap.String("traceId", traceId),
 			zap.String("endpoint", r.instanceCfg.Endpoint.Name),
 			zap.String("tool", config.ToolName),
 			zap.Int("status", resp.StatusCode),
 			zap.Any("headers", resp.Headers),
-			zap.Int("body_size", bodySize),
-			zap.String("body", bodyField),
+			zap.Int("body_size", len(resp.Body)),
+			bodyLogField("body", resp.Body, resp.Headers.Get("Content-Type")),
 			zap.Error(resp.Error),
 		)
 		return resp, nil
 	}, nil
 }
 
-// summarizeRequestBodyForLog 是 summarizeBodyForLog 的请求侧版本，额外做两件事：
-//  1. multipart/form-data 这种含文件二进制的 body 直接跳过（刷日志成乱码且会
-//     非常大），只标个占位符；
-//  2. 空 body（GET / 无 payload 的 POST）返回空字符串，避免 zap 输出 "body":"" 噪音。
-func summarizeRequestBodyForLog(body []byte, contentType string) (int, string) {
+// bodyLogField 把 HTTP body 装成一个尽量"自然"的 zap.Field，请求/响应共用：
+//   - 空 body → zap.Skip()，让 body 字段从 JSON 行里整个消失，不留 "body":"" 噪音；
+//   - multipart/form-data → 占位符，避免文件二进制刷成乱码 + 撑爆单行日志；
+//   - 超过阈值 → 前缀 + <truncated>，纯字符串，体感与之前的响应日志一致；
+//   - 看起来像 JSON 且能 Unmarshal → zap.Any，由 JSON encoder 当结构化对象输出，
+//     不再把 body 里每个引号都转义成 \"，肉眼可读；
+//   - 解析失败的非 JSON / 文本 → zap.String 原文，作为兜底保留可见性。
+func bodyLogField(key string, body []byte, contentType string) zap.Field {
 	if len(body) == 0 {
-		return 0, ""
+		return zap.Skip()
 	}
 	if strings.HasPrefix(strings.ToLower(contentType), "multipart/") {
-		return len(body), "<multipart binary skipped>"
+		return zap.String(key, "<multipart binary skipped>")
 	}
-	return summarizeBodyForLog(body)
+	if len(body) > defaultLogBodyByteThreshold {
+		_, snippet := summarizeBodyForLog(body)
+		return zap.String(key, snippet)
+	}
+	if looksLikeJSON(body) {
+		var v interface{}
+		if err := json.Unmarshal(body, &v); err == nil {
+			return zap.Any(key, v)
+		}
+	}
+	return zap.String(key, string(body))
 }
 
-// summarizeBodyForLog 给响应 body 做日志摘要，避免大 body（OCR / 列表查询返回
-// 几十 KB JSON）每次都被完整序列化进 zap field，拖慢主路径同时刷爆日志。
-// 阈值以下完整记录；超过阈值只记前缀 + 标记 truncated。
+// looksLikeJSON 只看首个非空白字符，避免 zap 日志路径上对每个 body 都尝试
+// json.Unmarshal——非 JSON 文本（HTML / 纯文本错误页）走快速失败。
+func looksLikeJSON(body []byte) bool {
+	for _, b := range body {
+		switch b {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '{', '[':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// summarizeBodyForLog 给 body 做字节级摘要，避免大 body（OCR / 列表查询返回
+// 几十 KB JSON）每次都被完整写进 zap field，拖慢主路径同时刷爆日志。
+// 阈值以下原样返回；超过阈值只取前 256 字节 + 标记 truncated。
 func summarizeBodyForLog(body []byte) (int, string) {
 	size := len(body)
 	if size <= defaultLogBodyByteThreshold {
 		return size, string(body)
 	}
-	// 只取前 256 字节做摘要，按 utf-8 边界稍微裁剪一下避免 zap 输出乱码
 	head := 256
 	if head > size {
 		head = size
