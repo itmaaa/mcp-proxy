@@ -71,7 +71,7 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 	rawURL = addQueryParams(rawURL, params, skipKeys)
 
 	// Create request body
-	body, contentType, err := createRequestBody(b.routeConfig, params)
+	bodyBytes, contentType, err := createRequestBody(b.routeConfig, params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request body: %w", err)
 	}
@@ -85,8 +85,13 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 		headers[k] = v
 	}
 
-	// Create the HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, b.routeConfig.Method, rawURL, body)
+	// Create the HTTP request. nil body 这里要保持 nil 而不是空 bytes.Reader,
+	// 否则 GET 请求会被加上 Content-Length: 0 让某些上游识别为有 body 拒掉。
+	var bodyReader io.Reader
+	if len(bodyBytes) > 0 {
+		bodyReader = bytes.NewReader(bodyBytes)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, b.routeConfig.Method, rawURL, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create HTTP request: %w", err)
 	}
@@ -117,7 +122,7 @@ func (b *HTTPRequestBuilder) BuildRequest(ctx context.Context, params map[string
 	return &Request{
 		URL:         rawURL,
 		Method:      b.routeConfig.Method,
-		Body:        body,
+		Body:        bodyBytes,
 		Headers:     headers,
 		ContentType: contentType,
 		HttpRequest: httpReq,
@@ -369,7 +374,11 @@ func scalarToString(v interface{}) string {
 	}
 }
 
-func createRequestBody(routeConfig *RouteConfig, params map[string]interface{}) (io.Reader, string, error) {
+// createRequestBody 把 tool arguments 物化成 []byte 形式的请求 body 以及
+// 对应的 Content-Type。返回 []byte 而不是 io.Reader 是为了让 requester 能
+// 把 body 直接打到日志里(io.Reader 一旦被 http.Client.Do 读了就消费掉)。
+// 调用方把这块字节用 bytes.NewReader 包装后塞给 http.NewRequest 即可。
+func createRequestBody(routeConfig *RouteConfig, params map[string]interface{}) ([]byte, string, error) {
 	switch routeConfig.Method {
 	case "GET":
 		return nil, "", nil
@@ -384,7 +393,7 @@ func createRequestBody(routeConfig *RouteConfig, params map[string]interface{}) 
 			if err != nil {
 				return nil, "", fmt.Errorf("failed to marshal request body: %w", err)
 			}
-			return bytes.NewBuffer(jsonData), "application/json", nil
+			return jsonData, "application/json", nil
 		}
 		return nil, "", nil
 
@@ -394,13 +403,13 @@ func createRequestBody(routeConfig *RouteConfig, params map[string]interface{}) 
 			if err != nil {
 				return nil, "", fmt.Errorf("failed to marshal request body: %w", err)
 			}
-			return bytes.NewBuffer(jsonData), "application/json", nil
+			return jsonData, "application/json", nil
 		}
 		return nil, "", nil
 	}
 }
 
-func createMultipartBody(routeConfig *RouteConfig, params map[string]interface{}) (io.Reader, string, error) {
+func createMultipartBody(routeConfig *RouteConfig, params map[string]interface{}) ([]byte, string, error) {
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 
@@ -426,5 +435,5 @@ func createMultipartBody(routeConfig *RouteConfig, params map[string]interface{}
 		return nil, "", fmt.Errorf("failed to close multipart writer: %w", err)
 	}
 
-	return body, writer.FormDataContentType(), nil
+	return body.Bytes(), writer.FormDataContentType(), nil
 }

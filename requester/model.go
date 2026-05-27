@@ -2,7 +2,6 @@ package requester
 
 import (
 	"context"
-	"io"
 	"net/http"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -15,7 +14,10 @@ type RouteExecutor func(ctx context.Context, params map[string]interface{}) (*Re
 type Request struct {
 	URL         string
 	Method      string
-	Body        io.Reader
+	// Body 已经物化成 []byte,避免 io.Reader 在日志打印 vs http.Client.Do
+	// 之间出现"读完就消费掉"的麻烦。HttpRequest 内部用 bytes.NewReader
+	// 包装这个切片;日志直接把它当字符串打。
+	Body        []byte
 	Headers     map[string]string
 	ContentType string
 	HttpRequest *http.Request // The actual HTTP request

@@ -339,6 +339,28 @@ func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
 		assert.Equal(t, string(body), summary)
 		assert.NotContains(t, summary, "truncated")
 	})
+
+	t.Run("request body summary skips multipart binary", func(t *testing.T) {
+		// multipart body 含文件二进制+边界，打到日志会变成乱码/极大。
+		// 期望 summarizer 不解开它，只标占位符。
+		body := []byte("--boundary\x00\x01\x02binary content")
+		size, summary := summarizeRequestBodyForLog(body, "multipart/form-data; boundary=boundary")
+		assert.Equal(t, len(body), size)
+		assert.Equal(t, "<multipart binary skipped>", summary)
+	})
+
+	t.Run("request body summary keeps json", func(t *testing.T) {
+		body := []byte(`{"foo":"bar"}`)
+		size, summary := summarizeRequestBodyForLog(body, "application/json")
+		assert.Equal(t, len(body), size)
+		assert.Equal(t, string(body), summary)
+	})
+
+	t.Run("request body summary returns empty for nil body", func(t *testing.T) {
+		size, summary := summarizeRequestBodyForLog(nil, "")
+		assert.Equal(t, 0, size)
+		assert.Equal(t, "", summary)
+	})
 }
 
 // TestResolveClientTimeout covers the "endpoint timeout string -> Duration"

@@ -141,6 +141,7 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 		traceId := strings.ReplaceAll(uuid.New().String(), "-", "")
 		// endpoint + tool 两个字段让多 endpoint 同时打请求时,日志一行就能
 		// 对上"哪个上游 + 哪个工具",不用从 URL 反推。
+		reqBodySize, reqBodyField := summarizeRequestBodyForLog(req.Body, req.ContentType)
 		logger.Info("发送请求",
 			zap.String("traceId", traceId),
 			zap.String("endpoint", r.instanceCfg.Endpoint.Name),
@@ -149,6 +150,8 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 			zap.String("method", req.Method),
 			zap.String("content_type", req.ContentType),
 			zap.Any("headers", req.HttpRequest.Header),
+			zap.Int("body_size", reqBodySize),
+			zap.String("body", reqBodyField),
 		)
 
 		// CR if u pass the context to BuildRequest, u dont need this
@@ -195,6 +198,20 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 		)
 		return resp, nil
 	}, nil
+}
+
+// summarizeRequestBodyForLog 是 summarizeBodyForLog 的请求侧版本，额外做两件事：
+//  1. multipart/form-data 这种含文件二进制的 body 直接跳过（刷日志成乱码且会
+//     非常大），只标个占位符；
+//  2. 空 body（GET / 无 payload 的 POST）返回空字符串，避免 zap 输出 "body":"" 噪音。
+func summarizeRequestBodyForLog(body []byte, contentType string) (int, string) {
+	if len(body) == 0 {
+		return 0, ""
+	}
+	if strings.HasPrefix(strings.ToLower(contentType), "multipart/") {
+		return len(body), "<multipart binary skipped>"
+	}
+	return summarizeBodyForLog(body)
 }
 
 // summarizeBodyForLog 给响应 body 做日志摘要，避免大 body（OCR / 列表查询返回
