@@ -477,3 +477,41 @@ func TestBuildResponseExamples_SchemaFallback(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{"id": 0}, got["200"])
 	assert.Equal(t, map[string]interface{}{"error": "string"}, got["4XX"])
 }
+
+// TestBuildResponseExamples_DescriptionFallbackForEmptyContent 守住"声明了
+// 状态码但没 content"的 spec 分支：以前这里直接 continue 把整个 code 丢掉,
+// 导致 dashboard 上看不到 4XX/5XX 的 tab,用户误以为这个 tool 不存在错误返回。
+// 修后这种 response 也保留到 map,值是用 description 包出来的占位字符串。
+func TestBuildResponseExamples_DescriptionFallbackForEmptyContent(t *testing.T) {
+	op := &openapi3.Operation{Responses: openapi3.NewResponses()}
+	desc200 := "ok"
+	desc400 := "bad request"
+	desc500 := "" // 故意空 description,验证兜底文案
+	op.Responses.Set("200", &openapi3.ResponseRef{Value: &openapi3.Response{
+		Description: &desc200,
+		Content: openapi3.Content{
+			"application/json": &openapi3.MediaType{
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+					Type: &openapi3.Types{openapi3.TypeObject},
+				}},
+			},
+		},
+	}})
+	op.Responses.Set("400", &openapi3.ResponseRef{Value: &openapi3.Response{
+		Description: &desc400,
+		// 没 Content
+	}})
+	op.Responses.Set("500", &openapi3.ResponseRef{Value: &openapi3.Response{
+		Description: &desc500,
+	}})
+
+	got := buildResponseExamples(op)
+	require.NotNil(t, got)
+
+	// 200 仍按 schema 推导,这里 schema 没 properties → 空 object
+	assert.Equal(t, map[string]interface{}{}, got["200"])
+
+	// 400 / 500 必须出现在 map 里,值是 description 占位字符串
+	assert.Equal(t, "<bad request>", got["400"])
+	assert.Equal(t, "<no schema>", got["500"])
+}

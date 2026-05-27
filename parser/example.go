@@ -269,9 +269,13 @@ func placeholderForType(typ, itemsType string) interface{} {
 // 返回 map[statusCode]example——statusCode 是 spec 原始字符串（"200" /
 // "default" / "4XX" 等都可能出现），保持原样让前端按需展示。
 //
-// 只取每个 response 的"第一个 content type"（通常是 application/json，跟
-// firstResponseContentType 的现有逻辑一致），多 content type 的场景 spec
-// 极少见，不值得为它把数据结构搞复杂。
+// 只取每个 response 的"第一个 content type"（通常是 application/json），
+// 多 content type 的场景 spec 极少见，不值得把数据结构搞复杂。
+//
+// 兜底语义：如果某个状态码只有 description 没有 content（OpenAPI 里 4XX/5XX
+// 通用错误的常见写法），不再静默丢弃整条，而是用一个简短描述字符串占位，
+// 让 dashboard 仍能在 status code 列表里看到它。否则 UI 上只剩 200 一个 tab,
+// 调用方会误以为这个 tool 不存在错误返回。
 func buildResponseExamples(op *openapi3.Operation) map[string]interface{} {
 	if op == nil || op.Responses == nil {
 		return nil
@@ -281,35 +285,56 @@ func buildResponseExamples(op *openapi3.Operation) map[string]interface{} {
 		if ref == nil || ref.Value == nil {
 			continue
 		}
-		for _, mt := range ref.Value.Content {
-			if mt == nil {
-				continue
-			}
-			// 优先级：mt.Example > mt.Examples 第一项 > schema 推导
-			if mt.Example != nil {
-				out[code] = mt.Example
-				break
-			}
-			if len(mt.Examples) > 0 {
-				for _, ex := range mt.Examples {
-					if ex == nil || ex.Value == nil {
-						continue
-					}
-					out[code] = ex.Value.Value
-					break
-				}
-				if _, ok := out[code]; ok {
-					break
-				}
-			}
-			if mt.Schema != nil {
-				out[code] = generateExampleFromSchema(mt.Schema)
-				break
-			}
+		if ex, ok := exampleFromResponseContent(ref.Value); ok {
+			out[code] = ex
+			continue
 		}
+		desc := ""
+		if ref.Value.Description != nil {
+			desc = strings.TrimSpace(*ref.Value.Description)
+		}
+		if desc == "" {
+			desc = "no schema"
+		}
+		// 用尖括号包起来跟正常 JSON example 区分开,前端 formatJson 渲染成
+		// 普通字符串即可,不会跟"真实返回的字符串 body"产生混淆——真实
+		// 字符串响应会带引号转义,这里是裸字符串。
+		out[code] = "<" + desc + ">"
 	}
 	if len(out) == 0 {
 		return nil
 	}
 	return out
+}
+
+// exampleFromResponseContent 抽取一个 response 的 example 值。返回 (val, true)
+// 表示 spec 里确实给出了 content（不论 example/Examples/schema 哪种形态);
+// 返回 (nil, false) 表示 response 没声明 content,调用方应该用 description
+// 兜底——这个区分让"声明了 schema 但渲染出空 object" 跟"完全没 content"
+// 在 UI 上分别得开。
+func exampleFromResponseContent(rv *openapi3.Response) (interface{}, bool) {
+	if rv == nil {
+		return nil, false
+	}
+	for _, mt := range rv.Content {
+		if mt == nil {
+			continue
+		}
+		// 优先级：mt.Example > mt.Examples 第一项 > schema 推导
+		if mt.Example != nil {
+			return mt.Example, true
+		}
+		if len(mt.Examples) > 0 {
+			for _, ex := range mt.Examples {
+				if ex == nil || ex.Value == nil {
+					continue
+				}
+				return ex.Value.Value, true
+			}
+		}
+		if mt.Schema != nil {
+			return generateExampleFromSchema(mt.Schema), true
+		}
+	}
+	return nil, false
 }

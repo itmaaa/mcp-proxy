@@ -452,7 +452,10 @@
 												</div>
 											</div>
 											<div class="collapsible-body" v-show="isResOpen(toolKey(srv, t))">
-												<div class="resp-tabs" v-if="responseCodes(t).length > 1">
+												<!-- status code tab 始终显示,即使只有一个 code 也要让用户看到
+												     "当前看的是哪个状态码的 body",避免把单 code 的内容误认作
+												     这个 tool 的全部 response 形态。多 code 时点击可切换。 -->
+												<div class="resp-tabs" v-if="responseCodes(t).length">
 													<span v-for="code in responseCodes(t)" :key="code"
 														class="resp-tab"
 														:class="[respStatusClass(code), { active: activeResCode(toolKey(srv, t), t) === code }]"
