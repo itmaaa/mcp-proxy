@@ -551,6 +551,11 @@
 				reqOpenSet: new Set(),
 				resOpenSet: new Set(),
 				fieldsOpenSet: new Set(),
+				// toolOrder 是工具排序的"快照",结构 { [endpoint_name]: [path1, path2, ...] }。
+				// loadAll 时按"启用在前 + path 字典序"算一次写入,后续 toggle 启用/禁用
+				// 不改这个快照,这样用户点 toggle 后刚切的卡片留在原地不会跳走;下次刷新
+				// 页面或 reload endpoint 时再重排。
+				toolOrder: {},
 				// 每个 tool Response 当前激活的状态码（"200" / "4XX" 等）
 				activeResMap: {},
 				// 复制按钮临时反馈："req:<key>" / "res:<key>" 高亮 1.5s 后清除
@@ -815,12 +820,32 @@
 					[t.name, t.path, this.toolGatewayURL(srv, t), t.gateway_url, t.full_url, t.description, t.route_description]
 						.filter(Boolean).some(v => String(v).toLowerCase().includes(q))
 				);
-				// 启用优先排序（启用在前，禁用在后）；同类内按 path 排序
-				arr = arr.slice().sort((a,b) => {
-					if (!!b.enabled !== !!a.enabled) return (b.enabled?1:0) - (a.enabled?1:0);
+				// 按 loadAll 时计算的"快照顺序"展示——toggle 启用/禁用不会让卡片跳位。
+				// 不在快照里(reload 之前的旧数据极少出现)的尾部兜底,按 path 字典序补上。
+				const order = this.toolOrder[srv.endpoint_name] || [];
+				const indexMap = new Map(order.map((p, i) => [p, i]));
+				arr.sort((a, b) => {
+					const ia = indexMap.has(a.path) ? indexMap.get(a.path) : Number.MAX_SAFE_INTEGER;
+					const ib = indexMap.has(b.path) ? indexMap.get(b.path) : Number.MAX_SAFE_INTEGER;
+					if (ia !== ib) return ia - ib;
 					return String(a.path||'').localeCompare(String(b.path||''));
 				});
 				return arr;
+			},
+			// recomputeToolOrder 按"启用在前 + path 字典序"算一次顺序写到 toolOrder。
+			// 在 loadAll / reload endpoint 完成后调用,toggle 启用/禁用时绝不调用——
+			// 这是"刷新才重排,toggle 不跳位"的核心契约。
+			recomputeToolOrder() {
+				const next = {};
+				for (const s of this.servers) {
+					const tools = (s && Array.isArray(s.tools)) ? s.tools : [];
+					const sorted = tools.slice().sort((a, b) => {
+						if (!!b.enabled !== !!a.enabled) return (b.enabled ? 1 : 0) - (a.enabled ? 1 : 0);
+						return String(a.path||'').localeCompare(String(b.path||''));
+					});
+					next[s.endpoint_name] = sorted.map(t => t.path);
+				}
+				this.toolOrder = next;
 			},
 			// refreshEndpointStatus 只拉 /mcp/api/endpoints,把 status/probe_*
 			// 字段就地 patch 到现有 endpoints 数组,避免 loadAll() 把 servers
@@ -856,6 +881,8 @@
 					this.endpoints = await epRes.json();
 					// 默认全部展开
 					this.openSet = new Set(this.servers.map((_, i) => i));
+					// 工具排序快照:刷新时按"启用在前"重排,toggle 不动这个快照
+					this.recomputeToolOrder();
 				if (!this.selectedName && this.endpoints.length > 0) {
 					this.selectedName = this.endpoints[0].name;
 					}
