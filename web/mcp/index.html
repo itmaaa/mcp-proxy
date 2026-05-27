@@ -547,7 +547,9 @@
 				avatarFallback: false,
 				// Tool 卡片二级折叠状态：Request / Response / Field details
 				// Set<string>，元素是 toolKey(srv, t) 形如 "endpoint::METHOD:/path"
-				// 默认全空 = 全部折叠；用户主动点开会持久化到 localStorage
+				// 默认全空 = 全部折叠；展开状态只活在 Vue 实例内存里——页面刷新
+				// 重建实例会自动重置回全部折叠;页内 SPA 操作(toggle/搜索/切换
+				// endpoint)不重建实例,展开状态自然保留。
 				reqOpenSet: new Set(),
 				resOpenSet: new Set(),
 				fieldsOpenSet: new Set(),
@@ -624,7 +626,6 @@
 			},
 		},
 		mounted() {
-			this.loadCollapseState();
 			this.ensureAvatarSeed();
 			this.loadAdminStatus().then(() => this.loadAll());
 			// 后端 health probe 默认 30s 一轮,前端拉一半频率(15s)够及时
@@ -1214,7 +1215,6 @@
 				if (this.reqOpenSet.has(key)) this.reqOpenSet.delete(key);
 				else this.reqOpenSet.add(key);
 				this.reqOpenSet = new Set(this.reqOpenSet);
-				this.saveCollapseState();
 			},
 			isResOpen(key) {
 				return this.resOpenSet.has(key);
@@ -1223,7 +1223,6 @@
 				if (this.resOpenSet.has(key)) this.resOpenSet.delete(key);
 				else this.resOpenSet.add(key);
 				this.resOpenSet = new Set(this.resOpenSet);
-				this.saveCollapseState();
 			},
 			isFieldsOpen(key) {
 				return this.fieldsOpenSet.has(key);
@@ -1232,7 +1231,6 @@
 				if (this.fieldsOpenSet.has(key)) this.fieldsOpenSet.delete(key);
 				else this.fieldsOpenSet.add(key);
 				this.fieldsOpenSet = new Set(this.fieldsOpenSet);
-				this.saveCollapseState();
 			},
 			hasAnyFieldDetail(t) {
 				// 注意：t.headers 不算 detail——它只是 proxy 内部加的 Accept/Content-Type，
@@ -1323,29 +1321,6 @@
 				}
 			},
 
-			// ---------------------------------------------------------------
-			// 持久化展开状态到 localStorage
-			// ---------------------------------------------------------------
-			saveCollapseState() {
-				try {
-					const payload = {
-						req: Array.from(this.reqOpenSet),
-						res: Array.from(this.resOpenSet),
-						fields: Array.from(this.fieldsOpenSet),
-					};
-					localStorage.setItem('mcp.collapse', JSON.stringify(payload));
-				} catch (e) { /* localStorage 不可用就静默失败 */ }
-			},
-			loadCollapseState() {
-				try {
-					const raw = localStorage.getItem('mcp.collapse');
-					if (!raw) return;
-					const obj = JSON.parse(raw);
-					if (obj && Array.isArray(obj.req)) this.reqOpenSet = new Set(obj.req);
-					if (obj && Array.isArray(obj.res)) this.resOpenSet = new Set(obj.res);
-					if (obj && Array.isArray(obj.fields)) this.fieldsOpenSet = new Set(obj.fields);
-				} catch (e) { /* 损坏的存储忽略 */ }
-			}
 		}
 	}).mount('#app');
 	</script>
