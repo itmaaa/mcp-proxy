@@ -40,8 +40,8 @@
 		.action-delete { background: #6a2b2b; border-color: #8b3a3a; }
 		.item-brief { margin-top: 2px; font-size: 12px; color: #9ca3af; }
 		.col-head { padding: 12px 14px; border-bottom: 1px solid #1f2937; color: #f3f4f6; font-size: 16px; font-weight: 700; letter-spacing: .2px; }
-		.toolbar { display: flex; gap: 12px; margin-bottom: 16px; }
-		.input { background: #0f172a; border: 1px solid #1f2937; border-radius: 8px; padding: 8px 12px; color: #e5e7eb; outline: none; width: 320px; }
+		.toolbar { display: flex; gap: 12px; margin-bottom: 16px; width: 100%; }
+		.input { background: #0f172a; border: 1px solid #1f2937; border-radius: 8px; padding: 8px 12px; color: #e5e7eb; outline: none; width: 100%; box-sizing: border-box; }
 		.btn { background: #1f2937; border: 1px solid #334155; border-radius: 8px; color: #e5e7eb; padding: 8px 12px; cursor: pointer; }
 		.btn:disabled { opacity: .6; cursor: default; }
 
@@ -252,7 +252,8 @@
 				<div v-else-if="error" class="small">加载失败: {{ error }}</div>
 				<div v-else class="servers-scroll" id="servers-scroll">
 					<div class="list">
-						<div class="item" v-for="(srv, i) in servers" :key="srv.endpoint_name" :id="'srv-'+i">
+						<template v-for="(srv, i) in servers" :key="srv.endpoint_name">
+						<div class="item" v-if="isServerVisible(srv)" :id="'srv-'+i">
 							<div class="item-header" @click="toggle(i)">
 								<div class="caret" :class="{ open: isOpen(i) }"></div>
 								<div class="title">{{ srv.endpoint_name || srv.server_name }}</div>
@@ -479,6 +480,7 @@
 								</div>
 							</div>
 						</div>
+						</template>
 					</div>
 				</div>
 			</div>
@@ -849,6 +851,11 @@
 					// 切换回原来的类型，恢复之前保存的值
 					this.modalForm.auth_config_json = this.prevAuthConfig;
 				}
+			},
+			isServerVisible(srv) {
+				const q = (this.query || '').trim();
+				if (!q) return true;
+				return this.filterToolsFor(srv).length > 0;
 			},
 			filterToolsFor(srv) {
 				if (!srv || !Array.isArray(srv.tools)) return [];
