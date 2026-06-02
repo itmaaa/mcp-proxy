@@ -203,11 +203,50 @@ func TestHTTPRequester(t *testing.T) {
 	}
 }
 
-// TestHTTPRequester_UpstreamFailureModes 覆盖 §5.2 测试 gap 里的"上游故障态"
-// 子项：连接 refused / response body 截断（大 body 日志阈值）/ 5xx 透传 /
-// 非 JSON 响应 / 上游慢响应触发 dial-stage 之后的客户端整体超时。proxy 在所
-// 有这些情形下不应当 panic、不应当解析 response body 失败，而是把上游真实
-// 行为完整透传出来。
+// Required parameter validation must fail before the executor touches upstream.
+func TestHTTPRequester_RequiredParamFailureDoesNotHitUpstream(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatalf("upstream should not be called when required params are missing")
+	}))
+	defer server.Close()
+
+	req := NewHTTPRequester(HTTPRequesterParams{
+		InstanceConfig: &config.InstanceConfig{
+			Endpoint: config.EndpointConfig{
+				BaseURL:  server.URL,
+				AuthType: config.AuthTypeNone,
+			},
+		},
+		AuthManager: &MockAuthManager{},
+	})
+
+	exec, err := req.BuildRouteExecutor(&RouteConfig{
+		Path:   "/items/{id}",
+		Method: "POST",
+		Parameters: Params{
+			PathParams: []PathParamInfo{{Name: "id", Required: true}},
+			BodyFields: []BodyFieldInfo{
+				{Name: "name", Required: true},
+			},
+			FormFields: []BodyFieldInfo{
+				{Name: "caption", Required: true},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	resp, err := exec(context.Background(), map[string]interface{}{
+		"body": map[string]interface{}{},
+	})
+	require.Error(t, err)
+	assert.Nil(t, resp)
+	assert.Contains(t, err.Error(), "path.id")
+	assert.Contains(t, err.Error(), "body.name")
+	assert.Contains(t, err.Error(), "form.caption")
+}
+
+// TestHTTPRequester_UpstreamFailureModes covers representative upstream
+// transport and response failures.
 func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
 	t.Run("connection refused returns error not panic", func(t *testing.T) {
 		// 拿一个端口，立即 close，得到一个保证拒绝连接的地址。这是测试

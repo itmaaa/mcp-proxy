@@ -133,4 +133,5 @@ type FileUploadConfig struct {
 	FieldName    string   `json:"field_name"`
 	AllowedTypes []string `json:"allowed_types"`
 	MaxSize      int64    `json:"max_size"`
+	Required     bool     `json:"required,omitempty"`
 }

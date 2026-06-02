@@ -1291,7 +1291,7 @@
 					rows.push({
 						name,
 						type: 'file',
-						required: true,
+						required: !!upload.required,
 						description: this.fileUploadDescription(upload)
 					});
 				}

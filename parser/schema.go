@@ -365,6 +365,7 @@ func extractMultipartConfig(schema *openapi3.SchemaRef) ([]requester.BodyFieldIn
 			if fileUpload == nil {
 				fileUpload = &requester.FileUploadConfig{
 					FieldName: name,
+					Required:  requiredSet[name],
 				}
 				continue
 			}

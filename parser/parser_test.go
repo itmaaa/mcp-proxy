@@ -783,6 +783,7 @@ func TestParseComplexSpecs(t *testing.T) {
 			assert.Equal(t, "multipart/form-data", postFilesTool.RouteConfig.Headers["Content-Type"])
 			assert.NotNil(t, postFilesTool.RouteConfig.Parameters.FileUpload)
 			assert.Equal(t, "file", postFilesTool.RouteConfig.Parameters.FileUpload.FieldName)
+			assert.True(t, postFilesTool.RouteConfig.Parameters.FileUpload.Required)
 
 			formFields := postFilesTool.RouteConfig.Parameters.FormFields
 			assert.Len(t, formFields, 1)

@@ -48,6 +48,7 @@ type FileUploadInfo struct {
 	FieldName    string   `json:"field_name"`
 	AllowedTypes []string `json:"allowed_types"`
 	MaxSize      int64    `json:"max_size"`
+	Required     bool     `json:"required,omitempty"`
 }
 
 // ServerInfo 提供用于外部展示的服务信息快照
@@ -125,6 +126,7 @@ func routeToToolInfo(s *server.Server, rt *parser.RouteTool, enabledMap map[stri
 			FieldName:    rt.RouteConfig.Parameters.FileUpload.FieldName,
 			AllowedTypes: rt.RouteConfig.Parameters.FileUpload.AllowedTypes,
 			MaxSize:      rt.RouteConfig.Parameters.FileUpload.MaxSize,
+			Required:     rt.RouteConfig.Parameters.FileUpload.Required,
 		}
 	}
 	return ToolInfo{

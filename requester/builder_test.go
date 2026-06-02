@@ -174,6 +174,66 @@ func TestValidateRequiredParams(t *testing.T) {
 		})
 		assert.NoError(t, err)
 	})
+	t.Run("missing required form and file fields", func(t *testing.T) {
+		rc := &RouteConfig{
+			Parameters: Params{
+				FormFields: []BodyFieldInfo{
+					{Name: "caption", Required: true},
+					{Name: "optional_note"},
+				},
+				FileUpload: &FileUploadConfig{FieldName: "image_file", Required: true},
+			},
+		}
+		err := validateRequiredParams(rc, map[string]interface{}{})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "form.caption")
+		assert.Contains(t, err.Error(), "form.image_file")
+	})
+
+	t.Run("missing required JSON body fields", func(t *testing.T) {
+		rc := &RouteConfig{
+			Parameters: Params{
+				BodyRequired: true,
+				BodyFields: []BodyFieldInfo{
+					{Name: "name", Required: true},
+					{Name: "profile", Required: false},
+					{Name: "profile.email", Required: true},
+				},
+			},
+		}
+		err := validateRequiredParams(rc, map[string]interface{}{
+			"body": map[string]interface{}{"profile": map[string]interface{}{}},
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "body.name")
+		assert.Contains(t, err.Error(), "body.profile.email")
+	})
+
+	t.Run("non-object JSON body cannot satisfy required fields", func(t *testing.T) {
+		rc := &RouteConfig{
+			Parameters: Params{
+				BodyFields: []BodyFieldInfo{{Name: "name", Required: true}},
+			},
+		}
+		err := validateRequiredParams(rc, map[string]interface{}{"body": "not-object"})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "body.name")
+	})
+
+	t.Run("required child under absent optional object is ignored", func(t *testing.T) {
+		rc := &RouteConfig{
+			Parameters: Params{
+				BodyFields: []BodyFieldInfo{
+					{Name: "profile", Required: false},
+					{Name: "profile.email", Required: true},
+				},
+			},
+		}
+		err := validateRequiredParams(rc, map[string]interface{}{
+			"body": map[string]interface{}{},
+		})
+		assert.NoError(t, err)
+	})
 }
 
 func TestAutoWrapBodyFields(t *testing.T) {

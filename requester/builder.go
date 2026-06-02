@@ -260,13 +260,113 @@ func validateRequiredParams(rc *RouteConfig, params map[string]interface{}) erro
 			missing = append(missing, "header."+h.Name)
 		}
 	}
+	for _, f := range rc.Parameters.FormFields {
+		if f.Required && !isProvided(params, f.Name) {
+			missing = append(missing, "form."+f.Name)
+		}
+	}
+	if rc.Parameters.FileUpload != nil && rc.Parameters.FileUpload.Required {
+		fieldName := rc.Parameters.FileUpload.FieldName
+		if fieldName == "" {
+			fieldName = "file"
+		}
+		if !isProvided(params, fieldName) {
+			missing = append(missing, "form."+fieldName)
+		}
+	}
 	if rc.Parameters.BodyRequired && !isProvided(params, "body") {
 		missing = append(missing, "body")
+	}
+	if body, ok := params["body"].(map[string]interface{}); ok {
+		missing = append(missing, missingRequiredBodyFields(body, rc.Parameters.BodyFields)...)
+	} else if isProvided(params, "body") {
+		missing = append(missing, missingRequiredBodyFields(map[string]interface{}{}, rc.Parameters.BodyFields)...)
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required parameter(s): %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+func missingRequiredBodyFields(body map[string]interface{}, fields []BodyFieldInfo) []string {
+	missing := make([]string, 0)
+	for _, field := range fields {
+		if !field.Required || field.Name == "" {
+			continue
+		}
+		if !shouldValidateBodyField(body, field.Name) {
+			continue
+		}
+		if !isBodyFieldProvided(body, field.Name) {
+			missing = append(missing, "body."+field.Name)
+		}
+	}
+	return missing
+}
+
+func shouldValidateBodyField(body map[string]interface{}, fieldPath string) bool {
+	parentPath := parentBodyFieldPath(fieldPath)
+	if parentPath == "" {
+		return true
+	}
+	parent, ok := bodyFieldValue(body, parentPath)
+	return ok && parent != nil
+}
+
+func parentBodyFieldPath(fieldPath string) string {
+	cut := -1
+	for i := 0; i < len(fieldPath); i++ {
+		if fieldPath[i] == '.' || fieldPath[i] == '[' {
+			cut = i
+			break
+		}
+	}
+	if cut <= 0 {
+		return ""
+	}
+	return fieldPath[:cut]
+}
+
+func isBodyFieldProvided(body map[string]interface{}, fieldPath string) bool {
+	value, ok := bodyFieldValue(body, fieldPath)
+	if !ok {
+		return false
+	}
+	if value == nil {
+		return false
+	}
+	if s, ok := value.(string); ok && s == "" {
+		return false
+	}
+	return true
+}
+
+func bodyFieldValue(body map[string]interface{}, fieldPath string) (interface{}, bool) {
+	cur := interface{}(body)
+	for _, segment := range strings.Split(fieldPath, ".") {
+		if segment == "" {
+			return nil, false
+		}
+		arraySegment := strings.HasSuffix(segment, "[]")
+		key := strings.TrimSuffix(segment, "[]")
+		obj, ok := cur.(map[string]interface{})
+		if !ok {
+			return nil, false
+		}
+		next, ok := obj[key]
+		if !ok {
+			return nil, false
+		}
+		if arraySegment {
+			items, ok := next.([]interface{})
+			if !ok || len(items) == 0 {
+				return nil, false
+			}
+			next = items[0]
+		}
+		cur = next
+	}
+	return cur, true
 }
 
 // isProvided reports whether a tool argument is considered present for the

@@ -601,6 +601,7 @@ components:
           type: integer
           format: int64
           description: 单位：字节
+        required: { type: boolean }
 
     ToolInfo:
       type: object

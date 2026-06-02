@@ -163,10 +163,11 @@ func optionsForFileUpload(fu *requester.FileUploadConfig) []mcp.ToolOption {
 	if fieldName == "" {
 		fieldName = "file"
 	}
+	propOpts := []mcp.PropertyOption{mcp.Description("File to upload")}
+	if fu.Required {
+		propOpts = append(propOpts, mcp.Required())
+	}
 	return []mcp.ToolOption{
-		mcp.WithString(fieldName,
-			mcp.Required(),
-			mcp.Description("File to upload"),
-		),
+		mcp.WithString(fieldName, propOpts...),
 	}
 }
