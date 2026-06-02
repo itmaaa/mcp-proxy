@@ -13,15 +13,15 @@ import (
 
 // ToolInfo 提供用于外部展示的工具信息快照
 type ToolInfo struct {
-	Name             string                     `json:"name"`
-	Description      string                     `json:"description"`
-	Method           string                     `json:"method"`
-	Path             string                     `json:"path"`
-	FullURL          string                     `json:"full_url,omitempty"`
-	GatewayURL       string                     `json:"gateway_url,omitempty"`
-	RouteDescription string                     `json:"route_description,omitempty"`
-	Headers          map[string]string          `json:"headers,omitempty"`
-	Parameters       map[string]string          `json:"parameters,omitempty"`
+	Name             string            `json:"name"`
+	Description      string            `json:"description"`
+	Method           string            `json:"method"`
+	Path             string            `json:"path"`
+	FullURL          string            `json:"full_url,omitempty"`
+	GatewayURL       string            `json:"gateway_url,omitempty"`
+	RouteDescription string            `json:"route_description,omitempty"`
+	Headers          map[string]string `json:"headers,omitempty"`
+	Parameters       map[string]string `json:"parameters,omitempty"`
 	// PathParams 是 URL 模板里的 {id}/{userId} 这类位置参数。Swagger 标记
 	// 为 in: path 的参数会落在这里，dashboard 用它跟 query_params/body_fields
 	// 一起渲染 field details 表，告诉调用方"这个 tool 必须带 path 参数"。
@@ -29,11 +29,11 @@ type ToolInfo struct {
 	QueryParams []requester.QueryParamInfo `json:"query_params,omitempty"`
 	// HeaderParams 是 swagger spec 里 `in: header` 声明的参数，调用方必须传，
 	// 跟上面 Headers（proxy 自动加的 Accept/Content-Type）是两回事。
-	HeaderParams []requester.HeaderParamInfo `json:"header_params,omitempty"`
-	BodyFields   []requester.BodyFieldInfo   `json:"body_fields,omitempty"`
-	FormFields   []string                    `json:"form_fields,omitempty"`
-	FileUpload       *FileUploadInfo            `json:"file_upload,omitempty"`
-	HasRequestBody   bool                       `json:"has_request_body,omitempty"`
+	HeaderParams     []requester.HeaderParamInfo `json:"header_params,omitempty"`
+	BodyFields       []requester.BodyFieldInfo   `json:"body_fields,omitempty"`
+	FormFieldDetails []requester.BodyFieldInfo   `json:"form_field_details,omitempty"`
+	FileUpload       *FileUploadInfo             `json:"file_upload,omitempty"`
+	HasRequestBody   bool                        `json:"has_request_body,omitempty"`
 	// RequestExample 是"复制即可跑"的调用 args 模板，跟 BodyFields 互补——
 	// BodyFields 是字段属性表，RequestExample 是嵌套调用契约。
 	RequestExample interface{} `json:"request_example,omitempty"`
@@ -140,7 +140,7 @@ func routeToToolInfo(s *server.Server, rt *parser.RouteTool, enabledMap map[stri
 		QueryParams:      rt.RouteConfig.Parameters.QueryParams,
 		HeaderParams:     rt.RouteConfig.Parameters.HeaderParams,
 		BodyFields:       rt.RouteConfig.Parameters.BodyFields,
-		FormFields:       rt.RouteConfig.Parameters.FormFields,
+		FormFieldDetails: rt.RouteConfig.Parameters.FormFields,
 		FileUpload:       fu,
 		HasRequestBody:   hasBody,
 		RequestExample:   rt.RouteConfig.RequestExample,

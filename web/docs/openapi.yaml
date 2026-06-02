@@ -630,9 +630,9 @@ components:
         body_fields:
           type: array
           items: { $ref: "#/components/schemas/BodyFieldInfo" }
-        form_fields:
+        form_field_details:
           type: array
-          items: { type: string }
+          items: { $ref: "#/components/schemas/BodyFieldInfo" }
         file_upload:       { $ref: "#/components/schemas/FileUploadInfo" }
         has_request_body:  { type: boolean }
         request_example:   { description: 复制即可跑的调用 args 模板 }

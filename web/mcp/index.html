@@ -301,8 +301,7 @@
 													<span v-if="(t.body_fields||[]).length" class="tag small">{{ t.body_fields.length }} body</span>
 													<span v-if="(t.query_params||[]).length" class="tag small">{{ t.query_params.length }} query</span>
 													<span v-if="(t.header_params||[]).length" class="tag small">{{ t.header_params.length }} header</span>
-													<span v-if="(t.form_fields||[]).length" class="tag small">{{ t.form_fields.length }} form</span>
-													<span v-if="t.file_upload" class="tag small">file</span>
+													<span v-if="formDataFields(t).length" class="tag small">{{ formDataFields(t).length }} form-data</span>
 												</div>
 											</div>
 											<div class="collapsible-body" v-show="isReqOpen(toolKey(srv, t))">
@@ -415,25 +414,32 @@
 																	</tbody>
 																</table>
 															</div>
-															<div class="detail" v-if="Array.isArray(t.form_fields) && t.form_fields.length">
-																<div class="detail-label">Form Fields</div>
-																<div class="list-inline">
-																	<span class="code" v-for="(f, fi) in t.form_fields" :key="fi">{{ f }}</span>
-																</div>
+															<div class="detail detail-wide" v-if="formDataFields(t).length">
+																<div class="detail-label">Form Data</div>
+																<table class="params-table">
+																	<thead>
+																		<tr>
+																			<th>Name</th>
+																			<th>Type</th>
+																			<th>Required</th>
+																			<th>注释</th>
+																		</tr>
+																	</thead>
+																	<tbody>
+																		<tr v-for="(field, fi) in formDataFields(t)" :key="fi">
+																			<td><span class="code">{{ field.name }}</span></td>
+																			<td>{{ field.type || '-' }}</td>
+																			<td>{{ field.required ? '是' : '否' }}</td>
+																			<td>{{ field.description || '-' }}</td>
+																		</tr>
+																	</tbody>
+																</table>
 															</div>
 															<div class="detail" v-if="t.parameters && Object.keys(t.parameters).length">
 																<div class="detail-label">Parameters</div>
 																<div>
 																	<div v-for="(v,k) in t.parameters" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
 																</div>
-															</div>
-															<div class="detail" v-if="t.file_upload">
-																<div class="detail-label">File Upload</div>
-																<div class="small">Field: <span class="code">{{ t.file_upload.field_name || '' }}</span></div>
-																<div class="small" v-if="Array.isArray(t.file_upload.allowed_types) && t.file_upload.allowed_types.length">Types:
-																	<span class="code" v-for="(tp, ti) in t.file_upload.allowed_types" :key="ti">{{ tp }}</span>
-																</div>
-																<div class="small">MaxSize: <span class="code">{{ String(t.file_upload.max_size||0) }}</span> bytes</div>
 															</div>
 															<div v-if="!hasAnyFieldDetail(t)" class="empty-hint">该 tool 无参数</div>
 														</div>
@@ -1260,6 +1266,47 @@
 				else this.fieldsOpenSet.add(key);
 				this.fieldsOpenSet = new Set(this.fieldsOpenSet);
 			},
+			formDataFields(t) {
+				const rows = [];
+				const fields = Array.isArray(t && t.form_field_details) && t.form_field_details.length
+					? t.form_field_details
+					: (Array.isArray(t && t.form_fields) ? t.form_fields : []);
+				for (const field of fields) {
+					if (typeof field === 'string') {
+						rows.push({ name: field, type: 'string', required: false, description: '' });
+						continue;
+					}
+					if (field && typeof field === 'object' && field.name) {
+						rows.push({
+							name: field.name,
+							type: field.type || 'string',
+							required: !!field.required,
+							description: field.description || ''
+						});
+					}
+				}
+				const upload = t && t.file_upload;
+				if (upload) {
+					const name = upload.field_name || 'file';
+					rows.push({
+						name,
+						type: 'file',
+						required: true,
+						description: this.fileUploadDescription(upload)
+					});
+				}
+				return rows;
+			},
+			fileUploadDescription(upload) {
+				const parts = ['File upload'];
+				if (Array.isArray(upload.allowed_types) && upload.allowed_types.length) {
+					parts.push('Types: ' + upload.allowed_types.join(', '));
+				}
+				if (upload.max_size) {
+					parts.push('MaxSize: ' + String(upload.max_size) + ' bytes');
+				}
+				return parts.join('; ');
+			},
 			hasAnyFieldDetail(t) {
 				// 注意：t.headers 不算 detail——它只是 proxy 内部加的 Accept/Content-Type，
 				// 在 UI 上刻意不渲染，参见 tool-details 区块的注释。
@@ -1271,9 +1318,8 @@
 				if (Array.isArray(t.query_params) && t.query_params.length) return true;
 				if (Array.isArray(t.header_params) && t.header_params.length) return true;
 				if (Array.isArray(t.body_fields) && t.body_fields.length) return true;
-				if (Array.isArray(t.form_fields) && t.form_fields.length) return true;
+				if (this.formDataFields(t).length) return true;
 				if (t.parameters && Object.keys(t.parameters).length) return true;
-				if (t.file_upload) return true;
 				return false;
 			},
 

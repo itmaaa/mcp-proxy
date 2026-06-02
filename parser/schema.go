@@ -340,7 +340,7 @@ func flattenBodyFields(fields *[]requester.BodyFieldInfo, schema *openapi3.Schem
 // extractMultipartConfig splits a multipart schema's properties into form
 // fields and an optional file upload config. Properties with format: "binary"
 // are treated as file uploads; all others become form fields.
-func extractMultipartConfig(schema *openapi3.SchemaRef) ([]string, *requester.FileUploadConfig) {
+func extractMultipartConfig(schema *openapi3.SchemaRef) ([]requester.BodyFieldInfo, *requester.FileUploadConfig) {
 	if schema == nil || schema.Value == nil || len(schema.Value.Properties) == 0 {
 		return nil, nil
 	}
@@ -351,7 +351,12 @@ func extractMultipartConfig(schema *openapi3.SchemaRef) ([]string, *requester.Fi
 	}
 	sort.Strings(names)
 
-	var formFields []string
+	requiredSet := make(map[string]bool, len(schema.Value.Required))
+	for _, name := range schema.Value.Required {
+		requiredSet[name] = true
+	}
+
+	var formFields []requester.BodyFieldInfo
 	var fileUpload *requester.FileUploadConfig
 
 	for _, name := range names {
@@ -364,7 +369,12 @@ func extractMultipartConfig(schema *openapi3.SchemaRef) ([]string, *requester.Fi
 				continue
 			}
 		}
-		formFields = append(formFields, name)
+		formFields = append(formFields, requester.BodyFieldInfo{
+			Name:        name,
+			Type:        schemaTypeLabel(prop),
+			Required:    requiredSet[name],
+			Description: strings.TrimSpace(schemaDescription(prop)),
+		})
 	}
 
 	return formFields, fileUpload

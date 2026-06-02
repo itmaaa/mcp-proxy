@@ -209,7 +209,7 @@ func buildRequestExample(
 	queryParams []requester.QueryParamInfo,
 	headerParams []requester.HeaderParamInfo,
 	bodySchema *openapi3.SchemaRef,
-	formFields []string,
+	formFields []requester.BodyFieldInfo,
 	fileUpload *requester.FileUploadConfig,
 ) interface{} {
 	out := make(map[string]interface{})
@@ -226,8 +226,8 @@ func buildRequestExample(
 
 	// multipart：FormFields + FileUpload 平铺，不裹 body
 	if fileUpload != nil || len(formFields) > 0 {
-		for _, name := range formFields {
-			out[name] = "string"
+		for _, field := range formFields {
+			out[field.Name] = placeholderForType(field.Type, "")
 		}
 		if fileUpload != nil {
 			fieldName := fileUpload.FieldName

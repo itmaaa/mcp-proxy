@@ -284,7 +284,7 @@ func TestAutoWrapBodyFields(t *testing.T) {
 		Path:   "/upload",
 		Parameters: Params{
 			FileUpload: &FileUploadConfig{FieldName: "file"},
-			FormFields: []string{"caption"},
+			FormFields: []BodyFieldInfo{{Name: "caption"}},
 			BodyFields: []BodyFieldInfo{{Name: "caption"}},
 		},
 	}

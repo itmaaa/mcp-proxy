@@ -424,8 +424,8 @@ func createMultipartBody(routeConfig *RouteConfig, params map[string]interface{}
 	}
 
 	for _, field := range routeConfig.Parameters.FormFields {
-		if value, exists := params[field]; exists {
-			if err := writer.WriteField(field, fmt.Sprintf("%v", value)); err != nil {
+		if value, exists := params[field.Name]; exists {
+			if err := writer.WriteField(field.Name, fmt.Sprintf("%v", value)); err != nil {
 				return nil, "", fmt.Errorf("failed to write form field: %w", err)
 			}
 		}

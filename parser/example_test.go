@@ -310,7 +310,10 @@ func TestBuildRequestExample_MultipartFlat(t *testing.T) {
 	got := buildRequestExample(
 		nil, nil, nil,
 		nil,
-		[]string{"image_data", "image_url"},
+		[]requester.BodyFieldInfo{
+			{Name: "image_data", Type: "string"},
+			{Name: "image_url", Type: "string"},
+		},
 		&requester.FileUploadConfig{FieldName: "image_file"},
 	)
 	m, ok := got.(map[string]interface{})

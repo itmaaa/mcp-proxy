@@ -721,8 +721,13 @@ func TestParseComplexSpecs(t *testing.T) {
 										"file": {
 											"type": "string",
 											"format": "binary"
+										},
+										"caption": {
+											"type": "string",
+											"description": "Image caption"
 										}
-									}
+									},
+									"required": ["file", "caption"]
 								}
 							}
 						}
@@ -775,6 +780,16 @@ func TestParseComplexSpecs(t *testing.T) {
 			pathParams := postFilesTool.RouteConfig.Parameters.PathParams
 			assert.Len(t, pathParams, 1)
 			assert.Equal(t, "id", pathParams[0].Name)
+			assert.Equal(t, "multipart/form-data", postFilesTool.RouteConfig.Headers["Content-Type"])
+			assert.NotNil(t, postFilesTool.RouteConfig.Parameters.FileUpload)
+			assert.Equal(t, "file", postFilesTool.RouteConfig.Parameters.FileUpload.FieldName)
+
+			formFields := postFilesTool.RouteConfig.Parameters.FormFields
+			assert.Len(t, formFields, 1)
+			assert.Equal(t, "caption", formFields[0].Name)
+			assert.Equal(t, "string", formFields[0].Type)
+			assert.True(t, formFields[0].Required)
+			assert.Equal(t, "Image caption", formFields[0].Description)
 		} else {
 			t.Error("POST /users/{id}/files route not found")
 		}

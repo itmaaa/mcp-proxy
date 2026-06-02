@@ -133,19 +133,24 @@ func paramOption(name, typ, itemsType, desc string, required bool) mcp.ToolOptio
 	}
 }
 
-// optionsForFormFields emits one optional string option per multipart form
-// field declared on the route.
-func optionsForFormFields(fields []string) []mcp.ToolOption {
+// optionsForFormFields emits one option per multipart form field declared on
+// the route, preserving type/required/description metadata from the schema.
+func optionsForFormFields(fields []requester.BodyFieldInfo) []mcp.ToolOption {
 	if fields == nil {
 		return nil
 	}
 	opts := make([]mcp.ToolOption, 0, len(fields))
 	for _, field := range fields {
-		opts = append(opts, mcp.WithString(field,
-			mcp.Description(fmt.Sprintf("Form field: %s", field)),
-		))
+		opts = append(opts, paramOption(field.Name, field.Type, "", formFieldDescription(field), field.Required))
 	}
 	return opts
+}
+
+func formFieldDescription(field requester.BodyFieldInfo) string {
+	if strings.TrimSpace(field.Description) != "" {
+		return field.Description
+	}
+	return fmt.Sprintf("Form field: %s", field.Name)
 }
 
 // optionsForFileUpload emits the option for routes that declare a multipart
