@@ -63,9 +63,8 @@ func NewService(cfg *config.AppAuthConfig) (*Service, error) {
 	}, nil
 }
 
-// Authenticate 是标准的 net/http 中间件签名(func(http.Handler) http.Handler),
-// 把 next 包一层 JWT 校验后返回。直接以 method value `s.Authenticate` 形式传
-// 给链式组合 API(chi.Use 等)也是兼容的。
+// Authenticate wraps the next handler with JWT validation and matches the
+// standard net/http middleware signature.
 func (s *Service) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		logger.Debug("Authenticate middleware request",

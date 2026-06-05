@@ -43,10 +43,7 @@ func CreateFXApp(instanceCfg *config.InstanceConfig) (*fx.App, error) {
 						zap.String("mode", string(instanceCfg.Server.Mode)),
 						zap.Int("port", instanceCfg.Server.Port))
 
-					// srv.Start 一旦成功 listen 就会进入阻塞 Serve 循环，所以
-					// 必须放到后台 goroutine；通过 srv.Ready() 同步等到"已就
-					// 绪"事件，端口绑定失败时会从 startErrCh 拿到错误并冒泡
-					// 回 fx OnStart，再回到 POST handler 给客户端 5xx。
+					// srv.Start blocks after listening; Ready lets OnStart fail fast on bind errors.
 					startErrCh := make(chan error, 1)
 					go func() {
 						startErrCh <- srv.Start(appCtx)
@@ -54,9 +51,7 @@ func CreateFXApp(instanceCfg *config.InstanceConfig) (*fx.App, error) {
 
 					select {
 					case <-srv.Ready():
-						// 端口绑定成功，注册到 registry；运行期错误交由后台
-						// goroutine 处理（移除 registry 条目即可，fx.App 此
-						// 时已 Start 完成，主动 Stop 不属于这里的职责）。
+						// Bind succeeded; runtime errors are handled by the background goroutine.
 						registry.Global.AddOrReplace(srv, instanceCfg, app)
 						go func() {
 							if err := <-startErrCh; err != nil {
@@ -68,9 +63,7 @@ func CreateFXApp(instanceCfg *config.InstanceConfig) (*fx.App, error) {
 						}()
 						return nil
 					case err := <-startErrCh:
-						// Ready 之前就退出 = 启动失败（多半是端口冲突）。
-						// fx 在 OnStart 失败时不会调用本 hook 的 OnStop，必须
-						// 手动 cancel 以避免 appCtx 泄漏。
+						// Failure before Ready is a startup failure; cancel because OnStop will not run.
 						cancel()
 						logger.Error("endpoint 启动失败",
 							zap.String("name", instanceCfg.Endpoint.Name),
@@ -79,8 +72,7 @@ func CreateFXApp(instanceCfg *config.InstanceConfig) (*fx.App, error) {
 							zap.Error(err))
 						return err
 					case <-ctx.Done():
-						// fx 的 startCtx 超时（默认 10s）。同样需要手动 cancel
-						// appCtx，把后台 srv.Start 也拉下来。
+						// Start timed out; cancel the background srv.Start as well.
 						cancel()
 						return ctx.Err()
 					}
@@ -100,10 +92,8 @@ func CreateFXApp(instanceCfg *config.InstanceConfig) (*fx.App, error) {
 	return app, nil
 }
 
-// StartFXApp 在 10s 超时内启动给定的 fx.App。OnStart hook 同步完成端口
-// 绑定与 registry 注册，因此本方法返回 nil 即表示 endpoint 端口已 listen
-// 成功；返回 error 则代表 endpoint 启动失败（端口冲突、配置错误等），
-// 调用方应将错误透传给 HTTP handler 让客户端立刻看到失败原因。
+// StartFXApp starts an endpoint app and returns only after the port is ready
+// or startup failed.
 func StartFXApp(app *fx.App, name string) error {
 	startCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -21,29 +21,29 @@ func (p *SwaggerParser) syncSwaggerPaths(service string) {
 	}
 	_ = db.AutoMigrate(&appModels.SwaggerPath{})
 
-	// 1) 远程路径集合
+	// 1) Remote path set.
 	remoteSet := collectRemotePaths(p.doc)
-	// 2) 当前数据库记录
+	// 2) Current DB rows.
 	existing := loadExistingPaths(db, service)
 
-	// 3) 计算新增与删除
+	// 3) Compute inserts and deletes.
 	addEntries := diffNewPaths(service, remoteSet, existing)
 	delPaths := diffDeletedPaths(remoteSet, existing)
 
-	// 4) 执行新增
+	// 4) Insert new paths.
 	if len(addEntries) > 0 {
 		_ = db.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "service_name"}, {Name: "path"}},
 			DoNothing: true,
 		}).Create(&addEntries).Error
 	}
-	// 5) 执行删除
+	// 5) Delete stale paths.
 	if len(delPaths) > 0 {
 		_ = db.Where("service_name = ? AND path IN ?", service, delPaths).
 			Delete(&appModels.SwaggerPath{}).Error
 	}
 
-	// 6) 日志变动详情
+	// 6) Log the reconciliation result.
 	addPaths := make([]string, len(addEntries))
 	for i, e := range addEntries {
 		addPaths[i] = e.Path

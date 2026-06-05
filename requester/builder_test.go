@@ -237,8 +237,7 @@ func TestValidateRequiredParams(t *testing.T) {
 }
 
 func TestAutoWrapBodyFields(t *testing.T) {
-	// 一个典型的 POST 工具：body schema = {msg, count}，没有任何 path/query/header
-	// 字段，此场景下顶层平铺的 msg/count 都应该被自动收进 body。
+	// Simple POST body fields can be moved into the body wrapper.
 	simple := &RouteConfig{
 		Method: "POST",
 		Path:   "/echo",
@@ -284,7 +283,7 @@ func TestAutoWrapBodyFields(t *testing.T) {
 		assert.False(t, hasBody, "no fields to move → no body should be created")
 	})
 
-	// 字段名冲突场景：path 和 body 都叫 id，不应当把 id 搬走（按 path 路由）。
+	// If path and body share a name, path routing keeps precedence.
 	conflict := &RouteConfig{
 		Method: "POST",
 		Path:   "/users/{id}",
@@ -311,8 +310,8 @@ func TestAutoWrapBodyFields(t *testing.T) {
 		assert.False(t, nameAtTop)
 	})
 
-	// 嵌套 body：BodyFields 里同时有 "user"（顶层）/ "user.name" / "user.age"，
-	// fallback 只看顶层名，不应当试图处理 user.name 这种 dot-notation 条目。
+	// Dot-notation BodyFields describe nested structure but only top-level
+	// names are moved by the fallback.
 	nested := &RouteConfig{
 		Method: "POST",
 		Path:   "/body-nested",
@@ -338,7 +337,7 @@ func TestAutoWrapBodyFields(t *testing.T) {
 		assert.IsType(t, map[string]interface{}{}, body["user"])
 	})
 
-	// multipart 工具走平铺语义，不能触发 fallback。
+	// Multipart tools use flat semantics and must bypass the fallback.
 	multipart := &RouteConfig{
 		Method: "POST",
 		Path:   "/upload",
@@ -361,6 +360,5 @@ func TestAutoWrapBodyFields(t *testing.T) {
 	})
 }
 
-// 注：autoWrapBodyFields 在 BuildRequest 入口默认是注释状态（即不启用），所以
-// 这里只直接对函数本身做单测。如果未来取消注释启用 fallback，再加端到端的
-// BuildRequest 测试覆盖即可。
+// autoWrapBodyFields is disabled in BuildRequest by default, so these tests
+// exercise the helper directly.

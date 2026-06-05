@@ -72,7 +72,7 @@ func (p *SwaggerParser) Init(conf *cfg.InstanceConfig) error {
 		return err
 	}
 	p.doc = doc
-	// 初次远程获取后，将所有 paths 记录到 swagger_paths（默认不启用，已存在则不覆盖）
+	// Persist remote-fetched paths once so the dashboard can manage toggles.
 	if remoteFetched {
 		p.syncSwaggerPaths(conf.Endpoint.Name)
 	}
@@ -111,8 +111,8 @@ var supportedHTTPMethods = []struct {
 // spec, builds a RouteConfig + MCP tool for each one, and appends the result
 // to p.routeTools. Paths matched by shouldSkipPath are excluded.
 //
-// 注意：每次进入前先清空 p.routeTools，避免 Server.Restart 时 Init 被反复
-// 调用导致路由累积（曾出现 /mcp/servers 中工具列表翻倍的 bug）。
+// p.routeTools is reset on every run because Server.Restart can call Init more
+// than once for the same parser instance.
 func (p *SwaggerParser) processOperations(doc *openapi3.T) error {
 	p.routeTools = p.routeTools[:0]
 	toolPathItems := pathsForToolGeneration(doc.Paths.Map())
@@ -127,8 +127,7 @@ func (p *SwaggerParser) processOperations(doc *openapi3.T) error {
 			}
 			routeConfig := createRouteConfig(path, m.Method, op)
 			tool := generateTool(routeConfig)
-			// 回填 ToolName,这样 requester 的请求/响应日志能直接打出 tool name,
-			// 跟 endpoint name 一起做"一行日志看清是哪个 endpoint 的哪个工具"。
+			// Keep requester logs tied to the exact MCP tool name.
 			routeConfig.ToolName = tool.Name
 			p.routeTools = append(p.routeTools, &RouteTool{
 				RouteConfig: routeConfig,

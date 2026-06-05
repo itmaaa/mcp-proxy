@@ -29,8 +29,7 @@ func createRouteConfig(path, method string, operation *openapi3.Operation) *requ
 		routeConfig.Headers["Accept"] = accept
 	}
 
-	// 收集 body schema 的引用，留给 buildRequestExample 用——multipart 时
-	// 这里依然是 nil，buildRequestExample 走平铺分支。
+	// Keep the JSON body schema for RequestExample; multipart stays flat.
 	var bodySchema *openapi3.SchemaRef
 
 	if methodHasBody(method) {
@@ -42,7 +41,8 @@ func createRouteConfig(path, method string, operation *openapi3.Operation) *requ
 				routeConfig.Parameters.FormFields = formFields
 				routeConfig.Parameters.FileUpload = fileUpload
 			} else {
-				/*BodyFields 是拍平给人看的（UI 上的 tool 卡片），只能知道"有哪些字段、什么类型"。而 schemaToMCPOptions 保留原始 Schema 的完整结构，把它翻译成 MCP 的 mcp.WithObject / mcp.WithString 等选项，告诉 LLM 请求体应该长什么样——嵌套对象、数组元素类型、约束条件都需要原始 Schema 才能还原。能还原。*/
+				// BodyFields is a flattened UI detail table. BodyOpt preserves the
+				// original schema shape for MCP input validation and nested bodies.
 				routeConfig.Parameters.BodyFields = extractBodyFields(schemaRef)
 				routeConfig.Parameters.BodyOpt = schemaToMCPOptions(schemaRef, "body", operation.RequestBody.Value.Required)
 				routeConfig.Parameters.BodyRequired = operation.RequestBody.Value.Required
@@ -51,8 +51,7 @@ func createRouteConfig(path, method string, operation *openapi3.Operation) *requ
 		}
 	}
 
-	// 生成"调用 args 模板"和按状态码分组的响应 example。这两个字段是给
-	// dashboard/docs UI 看的，跟 LLM 的 inputSchema 是两套数据。
+	// Build dashboard examples separately from the LLM input schema.
 	routeConfig.RequestExample = buildRequestExample(
 		routeConfig.Parameters.PathParams,
 		routeConfig.Parameters.QueryParams,
@@ -109,7 +108,7 @@ func extractInParams(path string, op *openapi3.Operation) (
 	queryParams []requester.QueryParamInfo,
 	headerParams []requester.HeaderParamInfo,
 ) {
-	// 1) 先从 URL 模板抽 path 占位符，建立默认 PathParamInfo（兜底）
+	// 1) Seed path params from the URL template.
 	pathSet := make(map[string]*requester.PathParamInfo)
 	parts := strings.Split(path, "/")
 	for _, part := range parts {
@@ -124,7 +123,7 @@ func extractInParams(path string, op *openapi3.Operation) (
 		}
 	}
 
-	// 2) 遍历 op.Parameters，按 In 分类填充详细信息
+	// 2) Enrich and classify operation parameters by their In value.
 	queryParams = make([]requester.QueryParamInfo, 0)
 	headerParams = make([]requester.HeaderParamInfo, 0)
 	for _, p := range op.Parameters {
@@ -136,12 +135,12 @@ func extractInParams(path string, op *openapi3.Operation) (
 		case "path":
 			info, ok := pathSet[v.Name]
 			if !ok {
-				// URL 模板里没声明，但 spec 里出现了——容错添加
+				// Tolerate specs that declare an in:path parameter not present in the URL.
 				info = &requester.PathParamInfo{Name: v.Name, Required: true, Type: "string"}
 				pathSet[v.Name] = info
 			}
 			info.Description = strings.TrimSpace(v.Description)
-			info.Required = true // OpenAPI 强制要求 path 参数 required=true
+			info.Required = true // OpenAPI requires path parameters to be required.
 			if t := schemaPrimaryType(v.Schema); t != "" {
 				info.Type = t
 			}
@@ -163,7 +162,7 @@ func extractInParams(path string, op *openapi3.Operation) (
 		}
 	}
 
-	// 3) 按 URL 模板顺序输出 pathParams，保证客户端看到的顺序与路径一致
+	// 3) Emit path params in URL-template order.
 	pathParams = make([]requester.PathParamInfo, 0, len(pathSet))
 	seen := make(map[string]struct{}, len(pathSet))
 	for _, part := range parts {
@@ -176,7 +175,7 @@ func extractInParams(path string, op *openapi3.Operation) (
 			seen[name] = struct{}{}
 		}
 	}
-	// spec 声明了 in:path 但 URL 模板里没有的，附在末尾（极少见，但保证不丢）
+	// Append unusual spec-only path params so they are not dropped.
 	for name, info := range pathSet {
 		if _, ok := seen[name]; ok {
 			continue
@@ -226,4 +225,3 @@ func getRequestBodyContentType(operation *openapi3.Operation) (string, *openapi3
 	}
 	return "", nil
 }
-

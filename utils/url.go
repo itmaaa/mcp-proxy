@@ -2,8 +2,6 @@ package utils
 
 import "strings"
 
-// JoinURLPath 拼接基础 URL 与路径，避免重复或缺失斜杠。
-//
 // JoinURLPath joins a base URL with a path while normalising the slash between
 // them: it tolerates a trailing slash on `base`, a leading slash on `path`,
 // neither, or both. Empty inputs are returned as-is.

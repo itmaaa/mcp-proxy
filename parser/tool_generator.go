@@ -25,8 +25,7 @@ func generateTool(route *requester.RouteConfig) mcp.Tool {
 	toolName := buildToolName(route.Method, route.Path)
 
 	desc := fmt.Sprintf("%s %s \n %s", route.Method, route.Path, route.Description)
-	// 只对 JSON body 工具追加包装提示，multipart (FileUpload/FormFields) 走平铺
-	// 语义，没必要也不应该包一层 body。
+	// Only JSON bodies need the wrapper hint; multipart calls stay flat.
 	if route.Parameters.BodyOpt != nil && route.Parameters.FileUpload == nil {
 		desc = desc + bodyWrapNote
 	}

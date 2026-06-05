@@ -102,17 +102,17 @@
 		.params-table th { color: #cbd5e1; background: #111827; font-weight: 600; }
 		.params-table td { color: #e5e7eb; background: #0b1220; }
 
-		/* Request / Response 折叠面板 ------------------------------------- */
+		/* Request / Response collapsible panels ---------------------------- */
 		.collapsible { border: 1px solid #1f2937; border-radius: 8px; background: #0b1220; overflow: hidden; }
 		.collapsible + .collapsible { margin-top: 8px; }
 		.collapsible-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; user-select: none; }
 		.collapsible-head:hover { background: #0f172a; }
 		.collapsible-title { font-weight: 600; color: #cbd5e1; font-size: 13px; }
 
-		/* 管理员开关 ----------------------------------------------------- */
+		/* Admin switch ----------------------------------------------------- */
 		.admin-bar { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 13px; color: #cbd5e1; }
 
-		/* 头像：圆形 SVG（NFT 风格模糊渐变）+ 状态环 + 角标 */
+		/* Avatar: round SVG with status ring and corner badge. */
 		.admin-avatar { position: relative; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; transition: transform .15s ease, box-shadow .15s ease; border: 2px solid transparent; overflow: visible; }
 		.admin-avatar img { width: 100%; height: 100%; border-radius: 50%; display: block; }
 		.admin-avatar:hover  { transform: translateY(-1px); }
@@ -132,7 +132,7 @@
 		.admin-clickable { cursor: pointer; transition: filter .15s ease, transform .15s ease; }
 		.admin-clickable:hover { filter: brightness(1.15); transform: translateY(-1px); }
 
-		/* 头像 hover 时浮出的小气泡，比浏览器原生 title 更显眼也更可控 */
+		/* Custom avatar hover tooltip. */
 		.admin-tip { position: absolute; top: 110%; right: 0; white-space: nowrap; background: #0b1220; color: #e5e7eb; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 20; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 		.admin-avatar:hover .admin-tip { opacity: 1; }
 		.admin-btn { background: #1e3a5f; border: 1px solid #31557f; color: #e5e7eb; border-radius: 8px; padding: 5px 12px; cursor: pointer; font-size: 13px; }
@@ -148,7 +148,7 @@
 		.collapsible-sub { background: #0f172a; }
 		.collapsible-sub .collapsible-body { background: #0b1220; }
 
-		/* JSON 代码块 ----------------------------------------------------- */
+		/* JSON code block -------------------------------------------------- */
 		.json-wrap { position: relative; }
 		.json-block {
 			margin: 0; padding: 10px 12px; background: #050912; color: #d1d5db;
@@ -170,7 +170,7 @@
 		.copy-btn.ok { background: #14532d; border-color: #166534; color: #d1fae5; }
 		.empty-hint { color: #6b7280; font-size: 12px; padding: 4px 0; }
 
-		/* Response 状态码 tabs -------------------------------------------- */
+		/* Response status tabs --------------------------------------------- */
 		.resp-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 		.resp-tab {
 			padding: 3px 10px; font-size: 12px; cursor: pointer;
@@ -183,7 +183,7 @@
 		.resp-status-4xx.active { background: #991b1b; border-color: #b91c1c; }
 		.resp-status-5xx.active { background: #6b21a8; border-color: #7e22ce; }
 
-		/* endpoints sidebar quick-add (可选) */
+		/* Endpoints sidebar quick-add. */
 		.input-sm { background: #0f172a; border: 1px solid #1f2937; border-radius: 6px; padding: 6px 8px; color: #e5e7eb; outline: none; width: 100%; }
 		.btn-sm { background: #1f2937; border: 1px solid #334155; border-radius: 8px; color: #e5e7eb; padding: 6px 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 		.btn-sm:disabled { opacity: .6; cursor: default; }
@@ -227,7 +227,7 @@
 			</span>
 		</div>
 		<div class="split">
-			<!-- 左侧：Endpoints 列表 -->
+			<!-- Left: endpoints list. -->
 			<div class="sidebar">
 				<div class="col-head">Endpoints</div>
 				<div class="sidebar-header" style="gap:6px;">
@@ -258,7 +258,7 @@
 				</div>
 			</div>
 
-			<!-- 右侧：Server 详情（匹配所选 endpoint 的 name） -->
+			<!-- Right: server details for the selected endpoint. -->
 			<div>
 				<div class="col-head" style="display:flex;align-items:center;gap:10px;">
 					<div>Servers</div>
@@ -313,7 +313,7 @@
 											<a :href="toolGatewayURL(srv, t)" target="_blank" rel="noreferrer" class="code">{{ toolGatewayURL(srv, t) }}</a>
 										</div>
 
-										<!-- Request 折叠面板 -->
+										<!-- Request panel. -->
 										<div class="collapsible">
 											<div class="collapsible-head" @click="toggleReq(toolKey(srv, t))">
 												<div class="caret-sm" :class="{ open: isReqOpen(toolKey(srv, t)) }"></div>
@@ -333,7 +333,7 @@
 													</button>
 												</div>
 
-												<!-- Field details 二级折叠 -->
+												<!-- Field details sub-panel. -->
 												<div class="collapsible collapsible-sub" style="margin-top:10px;">
 													<div class="collapsible-head" @click="toggleFields(toolKey(srv, t))">
 														<div class="caret-sm" :class="{ open: isFieldsOpen(toolKey(srv, t)) }"></div>
@@ -342,15 +342,10 @@
 													</div>
 													<div class="collapsible-body" v-show="isFieldsOpen(toolKey(srv, t))">
 														<div class="tool-details">
-															<!-- Headers 区块刻意不显示：t.headers 只是 proxy 内部往上游
-															     发请求时自动加的 Accept / Content-Type，对调用方没决策
-															     价值（GET 永远是 Accept:application/json，POST 的 Content-Type
-															     已经被 RequestExample 形态覆盖）。Endpoint 级别的鉴权
-															     header 走另一条注入路径，不会出现在这里。 -->
-															<!-- Path Params 排在最前面：URL 模板里的 {id}/{userId} 是
-															     调用方必填项,顺序上也比 query/header/body 更"靠前"。
-															     OpenAPI 语义上 path 参数永远 required,这里仍按 spec
-															     原样把 required 列出来,跟其他几张表保持一致格式。 -->
+															<!-- Route headers are hidden because they are proxy-added defaults.
+															     Caller-provided OpenAPI headers live in header_params instead. -->
+															<!-- Path params come first because URL-template placeholders are
+															     required call inputs and read before query/header/body fields. -->
 															<div class="detail detail-wide" v-if="Array.isArray(t.path_params) && t.path_params.length">
 																<div class="detail-label">Path Params <span class="small" style="color:#9ca3af;font-weight:normal;">(URL template placeholders, pass values by name)</span></div>
 																<table class="params-table">
@@ -469,7 +464,7 @@
 											</div>
 										</div>
 
-										<!-- Response 折叠面板 -->
+										<!-- Response panel. -->
 										<div class="collapsible" v-if="responseCodes(t).length">
 											<div class="collapsible-head" @click="toggleRes(toolKey(srv, t))">
 												<div class="caret-sm" :class="{ open: isResOpen(toolKey(srv, t)) }"></div>
@@ -479,9 +474,8 @@
 												</div>
 											</div>
 											<div class="collapsible-body" v-show="isResOpen(toolKey(srv, t))">
-												<!-- status code tab 始终显示,即使只有一个 code 也要让用户看到
-												     "当前看的是哪个状态码的 body",避免把单 code 的内容误认作
-												     这个 tool 的全部 response 形态。多 code 时点击可切换。 -->
+												<!-- Always show the status tab so single-code responses still show
+												     which response body is being inspected. -->
 												<div class="resp-tabs" v-if="responseCodes(t).length">
 													<span v-for="code in responseCodes(t)" :key="code"
 														class="resp-tab"
@@ -506,7 +500,7 @@
 			</div>
 		</div>
 
-		<!-- 弹窗（放在 #app 内部，确保 Vue 生效） -->
+		<!-- Modal lives inside #app so Vue bindings are active. -->
 		<div v-if="modalVisible" id="modal-root" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);">
 			<div style="width:680px;max-width:94vw;background:#0f172a;border:1px solid #1f2937;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.4);">
 				<div style="padding:14px 16px;border-bottom:1px solid #1f2937;display:flex;align-items:center;gap:8px;">
@@ -592,37 +586,29 @@
 				openSet: new Set([0]),
 				endpointActionBusy: {},
 				epNotice: '',
-				// 管理员鉴权状态：
-				//   adminRequired - 后端 config.dashboard.admin_key 是否非空
-				//   adminMode     - 当前会话是否已切到管理员（key 存在 sessionStorage）
+				// Admin auth state.
+				//   adminRequired - backend dashboard.admin_key is configured
+				//   adminMode     - this session has a valid key in sessionStorage
 				adminRequired: false,
 				adminMode: false,
-				// NFT 风格头像：每次会话随机一个 seed，sessionStorage 持久化避免页内刷新就换
+				// Session-stable avatar seed.
 				avatarSeed: null,
-				// CDN（DiceBear）拉不到时切到本地色斑兜底
+				// Use a local generated avatar if DiceBear cannot load.
 				avatarFallback: false,
-				// Tool 卡片二级折叠状态：Request / Response / Field details
-				// Set<string>，元素是 toolKey(srv, t) 形如 "endpoint::METHOD:/path"
-				// 默认全空 = 全部折叠；展开状态只活在 Vue 实例内存里——页面刷新
-				// 重建实例会自动重置回全部折叠;页内 SPA 操作(toggle/搜索/切换
-				// endpoint)不重建实例,展开状态自然保留。
+				// Tool sub-panel state keyed by "endpoint::METHOD:/path".
 				reqOpenSet: new Set(),
 				resOpenSet: new Set(),
 				fieldsOpenSet: new Set(),
-				// toolOrder 是工具排序的"快照",结构 { [endpoint_name]: [path1, path2, ...] }。
-				// loadAll 时按"启用在前 + path 字典序"算一次写入,后续 toggle 启用/禁用
-				// 不改这个快照,这样用户点 toggle 后刚切的卡片留在原地不会跳走;下次刷新
-				// 页面或 reload endpoint 时再重排。
+				// Stable tool ordering snapshot; toggles do not move cards until refresh.
 				toolOrder: {},
-				// toolToggleBusy 给 tool 启用/禁用按钮做防重 + "处理中"反馈,
-				// 跟 endpointActionBusy 同一思路。key = `${service}::${path}`。
+				// Busy state for tool enable/disable actions.
 				toolToggleBusy: {},
-				// 每个 tool Response 当前激活的状态码（"200" / "4XX" 等）
+				// Active response status code per tool.
 				activeResMap: {},
-				// 复制按钮临时反馈："req:<key>" / "res:<key>" 高亮 1.5s 后清除
+				// Copy feedback key, cleared shortly after copying.
 				copiedKey: '',
 				_copyTimer: null,
-				// 弹窗状态
+				// Modal state.
 				modalVisible: false,
 				modalMode: 'create',
 				modalForm: { name:'', enabled:true, version:'', mode:'http', port:0, host:'', timeout:'', base_url:'', gateway_url:'', doc_path:'', auth_type:'', headers_json:'{}', auth_config_json:'{}' },
@@ -632,17 +618,11 @@
 			};
 		},
 		computed: {
-			// canWrite 集中表达"当前是否允许发起写操作"。后端没配 admin_key
-			// 时 adminRequired=false，所有人都能写；配了之后必须切到管理员
-			// 才放行。所有 mutation 按钮的 :disabled 都绑这里，避免散落判断。
+			// canWrite centralizes dashboard write permission checks.
 			canWrite() {
 				return !this.adminRequired || this.adminMode;
 			},
-			// avatarSvg 用 seed 调 DiceBear（开源 NFT 风格头像服务）。
-			// 不同 style 对应不同卡通风格——adventurer / bottts / pixel-art /
-			// micah / lorelei / open-peeps 等都自带十几种特征随机组合。
-			// 如果 CDN 拉不到（离线 / 内网），onAvatarError 兜底切回本地
-			// 生成的色斑 SVG。
+			// avatarSvg uses DiceBear when available and falls back to a local SVG.
 			avatarSvg() {
 				if (this.avatarFallback) {
 					return 'data:image/svg+xml;utf8,' + encodeURIComponent(this.makeAvatarSvg(this.avatarSeed || 0));
@@ -650,7 +630,7 @@
 				const styles = ['adventurer', 'bottts-neutral', 'micah', 'lorelei', 'open-peeps', 'big-smile', 'avataaars-neutral'];
 				const style = styles[(this.avatarSeed || 0) % styles.length];
 				const seed = encodeURIComponent(String(this.avatarSeed || 0));
-				// backgroundType=gradientLinear 自带模糊渐变底，更贴近 NFT 卡片质感
+				// DiceBear's gradient background gives the avatar depth.
 				return `https://api.dicebear.com/9.x/${style}/svg?seed=${seed}&backgroundType=gradientLinear&radius=50`;
 			},
 			filteredEndpoints() {
@@ -661,9 +641,7 @@
 						.some(v => String(v).toLowerCase().includes(q))
 				);
 			},
-			// 搜索命中的 toolKey 集合：用户在工具搜索框里输入时，命中的 tool
-			// 自动展开 Request 视图，让用户能直接看到匹配上下文。query 清空后
-			// 集合恢复为空，已展开的状态由 reqOpenSet 持久化。
+			// Tool keys matching the search query; matching requests open temporarily.
 			searchHitKeys() {
 				const q = (this.query || '').trim().toLowerCase();
 				const set = new Set();
@@ -684,10 +662,7 @@
 		mounted() {
 			this.ensureAvatarSeed();
 			this.loadAdminStatus().then(() => this.loadAll());
-			// 后端 health probe 默认 30s 一轮,前端拉一半频率(15s)够及时
-			// 又不会让 dashboard 看起来太"忙"。注意只刷 endpoints 状态,
-			// 不刷 /mcp/servers——后者会重置 openSet 把用户当前展开的工
-			// 具列表关掉。
+			// Refresh lightweight endpoint status without reloading server/tool panels.
 			this._statusTimer = setInterval(() => this.refreshEndpointStatus(), 15000);
 		},
 		beforeUnmount() {
@@ -698,10 +673,9 @@
 		},
 		methods: {
 			// ---------------------------------------------------------------
-			// NFT 风格头像生成
+			// Avatar generation
 			// ---------------------------------------------------------------
-			// 用 seed 驱动一个简易 LCG，让"取色 / 圆位置"都是确定可重现的；
-			// 这样同一会话内 (seed 固定) 头像不抖，跨会话又能随机换。
+			// Seeded LCG keeps the generated avatar stable within a session.
 			rngFromSeed(seed) {
 				let s = (seed | 0) || 1;
 				return () => {
@@ -719,11 +693,10 @@
 				this.avatarFallback = false;
 			},
 			onAvatarError() {
-				// CDN 不可达时一次性退回本地色斑头像，避免持续 404
+				// Switch once to the local fallback if the CDN is unavailable.
 				this.avatarFallback = true;
 			},
-			// 6 套预设调色板，对应不同"NFT 卡片"质感（夕阳 / 蓝紫 / 翡翠 /
-			// 樱花 / 暗夜霓虹 / 火焰）。seed 决定用哪套 + 三个色斑的位置。
+			// The seed selects a palette and deterministic blob positions.
 			makeAvatarSvg(seed) {
 				const palettes = [
 					['#ff6b6b','#ffd93d','#6bcB77','#4d96ff'],
@@ -750,12 +723,10 @@
 			},
 
 			// ---------------------------------------------------------------
-			// 管理员鉴权 / 统一 fetch 包装
+			// Admin auth / fetch wrapper
 			// ---------------------------------------------------------------
 			adminKey() { return sessionStorage.getItem('mcp_admin_key') || ''; },
-			// apiFetch 是所有 dashboard 请求的入口：自动给非 GET 请求带上
-			// X-Admin-Key 头；遇到 403 时清掉本地 key 并重新弹框，方便用户
-			// 在 key 失效或后端轮换 key 后立即恢复。
+			// apiFetch adds X-Admin-Key to mutations and clears stale keys on 403.
 			async apiFetch(url, opts = {}) {
 				const headers = Object.assign({}, opts.headers || {});
 				const method = (opts.method || 'GET').toUpperCase();
@@ -763,7 +734,7 @@
 				if (isMutation) {
 					if (this.adminRequired && !this.adminMode) {
 						alert('Read-only mode. Switch to admin before making changes.');
-						// 用 403 占位 Response 让上游 res.ok 判空逻辑直接走错误分支
+						// Return a 403-shaped response so callers follow their normal error path.
 						return new Response('admin required', { status: 403 });
 					}
 					const k = this.adminKey();
@@ -784,8 +755,8 @@
 					const j = await res.json();
 					this.adminRequired = !!j.admin_required;
 					if (!this.adminRequired) { this.adminMode = false; return; }
-				} catch (_) { return; /* 拉不到就当无校验，至少 read 视图能用 */ }
-				// 验证已存的 key 是否仍有效
+				} catch (_) { return; /* Keep read-only dashboard usable if auth check fails. */ }
+				// Validate any stored key.
 				const k = this.adminKey();
 				if (!k) { this.adminMode = false; return; }
 				try {
@@ -805,7 +776,7 @@
 					if (!j.ok) { alert('Invalid key'); return; }
 					sessionStorage.setItem('mcp_admin_key', k);
 					this.adminMode = true;
-					// 切到管理员也换张头像，跟 exitAdmin 对称
+					// Rotate avatar on identity changes.
 					sessionStorage.removeItem('mcp_avatar_seed');
 					this.ensureAvatarSeed();
 				} catch (e) {
@@ -815,25 +786,25 @@
 			exitAdmin() {
 				sessionStorage.removeItem('mcp_admin_key');
 				this.adminMode = false;
-				// 退出顺手换张头像，给"身份变化"一个直观信号
+				// Rotate avatar on identity changes.
 				sessionStorage.removeItem('mcp_avatar_seed');
 				this.ensureAvatarSeed();
 			},
-			// 计算下一个可用 port
+			// Compute the next candidate port.
 			getNextPort() {
 				if (!this.endpoints || !this.endpoints.length) return 8001;
 				const maxPort = Math.max(...this.endpoints.map(e => e.port || 0).filter(p => p > 0));
 				return maxPort > 0 ? maxPort + 1 : 8001;
 			},
-			// 校验 URL 格式
+			// Validate URL syntax.
 			isValidUrl(str) {
 				try { new URL(str); return true; } catch(e) { return false; }
 			},
-			// 校验 timeout 格式
+			// Validate timeout syntax.
 			isValidTimeout(str) {
 				return /^\d+[smh]?$/.test(str);
 			},
-			// 表单校验
+			// Validate the endpoint form.
 			validateForm() {
 				if (!this.modalForm.name) return 'name is required';
 				if (!this.modalForm.base_url) return 'base_url is required';
@@ -843,7 +814,7 @@
 				const mode = (this.modalForm.mode || 'http').toLowerCase();
 				if (!['http', 'sse', 'stdio'].includes(mode)) return 'mode must be http/sse/stdio';
 				if (this.modalForm.timeout && !this.isValidTimeout(this.modalForm.timeout)) return 'timeout is invalid, for example 10s, 1m, 2h';
-				// JSON 校验
+				// JSON fields must parse cleanly.
 				try { JSON.parse(this.modalForm.headers_json || '{}'); } catch(e) { return 'Headers JSON is invalid'; }
 				try { JSON.parse(this.modalForm.auth_config_json || '{}'); } catch(e) { return 'AuthConfig JSON is invalid'; }
 				return null;
@@ -851,7 +822,7 @@
 			onAuthTypeChange() {
 				const oldType = this.prevAuthType;
 				const newType = this.modalForm.auth_type;
-				// 只有切换到不同类型时才重置，切换回原来的类型保留已有值
+				// Reset defaults only when switching to a different auth type.
 				if (newType !== oldType) {
 					if (!newType) {
 						this.modalForm.auth_config_json = "{}";
@@ -860,15 +831,15 @@
 					} else if (newType === "bearer") {
 						this.modalForm.auth_config_json = "{\"token\":\"\"}";
 					} else if (newType === "api_key") {
-						// api_key 模式不设置默认 header 值，让用户自行填写
+						// API key mode lets the user choose header/key names.
 						this.modalForm.auth_config_json = "{\"key\":\"\",\"header\":\"\"}";
 					}
-					// 只有新建模式下才更新 prevAuthType，编辑模式下保持原值用于恢复
+					// Create mode updates the baseline; edit mode keeps it for restore.
 					if (this.modalMode === 'create') {
 						this.prevAuthType = newType;
 					}
 				} else if (newType && this.prevAuthConfig) {
-					// 切换回原来的类型，恢复之前保存的值
+					// Restore the original config when switching back.
 					this.modalForm.auth_config_json = this.prevAuthConfig;
 				}
 			},
@@ -880,13 +851,12 @@
 			filterToolsFor(srv) {
 				if (!srv || !Array.isArray(srv.tools)) return [];
 				const q = (this.query || '').toLowerCase();
-				// 先过滤
+				// Filter first.
 				let arr = srv.tools.filter(t =>
 					[t.name, t.path, this.toolGatewayURL(srv, t), t.gateway_url, t.full_url, t.description, t.route_description]
 						.filter(Boolean).some(v => String(v).toLowerCase().includes(q))
 				);
-				// 按 loadAll 时计算的"快照顺序"展示——toggle 启用/禁用不会让卡片跳位。
-				// 不在快照里(reload 之前的旧数据极少出现)的尾部兜底,按 path 字典序补上。
+				// Then apply the snapshot order so toggles do not move cards.
 				const order = this.toolOrder[srv.endpoint_name] || [];
 				const indexMap = new Map(order.map((p, i) => [p, i]));
 				arr.sort((a, b) => {
@@ -897,9 +867,8 @@
 				});
 				return arr;
 			},
-			// recomputeToolOrder 按"启用在前 + path 字典序"算一次顺序写到 toolOrder。
-			// 在 loadAll / reload endpoint 完成后调用,toggle 启用/禁用时绝不调用——
-			// 这是"刷新才重排,toggle 不跳位"的核心契约。
+			// recomputeToolOrder sorts tools once after a refresh/reload. Toggle
+			// actions update state in place and keep card positions stable.
 			recomputeToolOrder() {
 				const next = {};
 				for (const s of this.servers) {
@@ -912,10 +881,8 @@
 				}
 				this.toolOrder = next;
 			},
-			// refreshEndpointStatus 只拉 /mcp/api/endpoints,把 status/probe_*
-			// 字段就地 patch 到现有 endpoints 数组,避免 loadAll() 把 servers
-			// 列表重置导致用户展开的工具卡片被收起。任何 fetch 错误都静默
-			// 忽略——状态短暂滞后比一闪一闪的红色 banner 更不烦。
+			// refreshEndpointStatus patches probe/status fields in place without
+			// resetting expanded server/tool panels.
 			async refreshEndpointStatus() {
 				try {
 					const res = await this.apiFetch('/mcp/api/endpoints', { headers: { 'Accept': 'application/json' } });
@@ -944,9 +911,9 @@
 					if (!epRes.ok) throw new Error('Endpoints HTTP ' + epRes.status);
 					this.servers = await srvRes.json();
 					this.endpoints = await epRes.json();
-					// 默认全部展开
+					// Expand all servers by default.
 					this.openSet = new Set(this.servers.map((_, i) => i));
-					// 工具排序快照:刷新时按"启用在前"重排,toggle 不动这个快照
+					// Snapshot tool order after refresh.
 					this.recomputeToolOrder();
 				if (!this.selectedName && this.endpoints.length > 0) {
 					this.selectedName = this.endpoints[0].name;
@@ -1022,8 +989,7 @@
 				}
 			},
 			async togglePath(service, path, enabled) {
-				// 防重:同一 (service, path) 在请求未返回前重复点击直接忽略,
-				// 配合按钮上"处理中"文案让用户能感知到点击已生效。
+				// Ignore duplicate clicks while the same tool toggle is in flight.
 				if (this.isToolToggleBusy(service, path)) return;
 				this.setToolToggleBusy(service, path, true);
 				try {
@@ -1033,7 +999,7 @@
 						body: JSON.stringify({ service_name: service, path, enabled })
 					});
 					if (!res.ok) throw new Error('HTTP '+res.status);
-					// 本地状态同步
+					// Sync local state.
 					const s = this.servers.find(x => x.endpoint_name === service);
 					if (s && Array.isArray(s.tools)) {
 						const tt = s.tools.find(x => x.path === path);
@@ -1047,10 +1013,10 @@
 			},
 			selectEndpoint(name) {
 				this.selectedName = name;
-				// 定位对应 server：展开该 server，其他折叠
+				// Expand the matching server and collapse the rest.
 				const idx = this.servers.findIndex(s => s.endpoint_name === name);
 				this.openSet = idx >= 0 ? new Set([idx]) : new Set();
-				// 只滚动右侧 servers 容器，避免左侧跟随滚动
+				// Scroll only the right-side server container.
 				if (idx >= 0) {
 					this.$nextTick(() => {
 						const el = document.getElementById('srv-'+idx);
@@ -1066,11 +1032,9 @@
 				}
 			},
 			applyEpFilter() {
-				// 仅触发重新计算 filteredEndpoints
+				// No-op; v-model triggers filteredEndpoints recomputation.
 			},
-			// statusDotClass / statusTooltip 把后端 /mcp/api/endpoints 返回的
-			// status (green/yellow/red/gray) 映射成 sidebar 小圆点的视觉状态。
-			// 后端也可能因为序列化兼容性返回空 status,这里降级成 gray。
+			// Map backend endpoint status values to sidebar dot visuals/tooltips.
 			statusDotClass(e) {
 				const s = (e && e.status) || 'gray';
 				if (s === 'green' || s === 'yellow' || s === 'red') return 'dot-' + s;
@@ -1136,10 +1100,10 @@
 				this.openSet = new Set(this.openSet);
 			},
 			isOpen(i) { return this.openSet.has(i); },
-			toggleAll(open) { /* 单个 server 展开/收起，占位 */ },
+			toggleAll(open) { /* Reserved for future expand/collapse-all controls. */ },
 			openCreate() {
 				this.modalMode = 'create';
-				// 设置默认值，port 自动计算
+				// Create defaults include an automatically suggested port.
 				const nextPort = this.getNextPort();
 				this.modalForm = {
 					name: '', enabled: true, version: '',
@@ -1159,15 +1123,15 @@
 					timeout: e.timeout || '', base_url: e.base_url || '', gateway_url: e.gateway_url || '', doc_path: e.doc_path || '', auth_type: e.auth_type || '',
 					headers_json: JSON.stringify(e.headers||{}, null, 2), auth_config_json: JSON.stringify(e.auth_config||{}, null, 2)
 				};
-				this.prevAuthType = e.auth_type || ''; // 同步当前 auth_type，用于判断是否切换
-				this.prevAuthConfig = JSON.stringify(e.auth_config||{}, null, 2); // 保存原始 auth_config
+				this.prevAuthType = e.auth_type || ''; // Baseline auth type for change detection.
+				this.prevAuthConfig = JSON.stringify(e.auth_config||{}, null, 2); // Original auth config for restore.
 				this.modalError = '';
 				this.modalVisible = true;
 			},
 			closeModal(){ this.modalVisible = false; },
 			async saveModal() {
 				this.modalError = '';
-				// 使用统一校验方法
+				// Use the shared form validator.
 				const validateErr = this.validateForm();
 				if (validateErr) { this.modalError = validateErr; return; }
 				let headers = {}, authc = {};
@@ -1259,7 +1223,7 @@
 			},
 
 			// ---------------------------------------------------------------
-			// Tool 卡片二级折叠：Request / Response / Field details
+			// Tool sub-panels: Request / Response / Field details
 			// ---------------------------------------------------------------
 			toolKey(srv, t) {
 				const ep = (srv && srv.endpoint_name) || '';
@@ -1268,7 +1232,7 @@
 				return `${ep}::${method}:${path}`;
 			},
 			isReqOpen(key) {
-				// 搜索命中时自动展开（不修改 reqOpenSet，让用户清空搜索后回到原状态）
+				// Search hits open temporarily without mutating saved open state.
 				if (this.searchHitKeys.has(key)) return true;
 				return this.reqOpenSet.has(key);
 			},
@@ -1335,11 +1299,8 @@
 				return parts.join('; ');
 			},
 			hasAnyFieldDetail(t) {
-				// 注意：t.headers 不算 detail——它只是 proxy 内部加的 Accept/Content-Type，
-				// 在 UI 上刻意不渲染，参见 tool-details 区块的注释。
-				// t.header_params 才是 swagger 声明的 in:header 必传参数，要算进来。
-				// t.path_params 同理：URL 模板里的 {id} 占位符是 tool 调用必填，
-				// 漏掉它会让用户在 UI 上看不到一条关键参数线索。
+				// Route headers are proxy defaults; header_params and path_params are
+				// caller-provided tool inputs and count as details.
 				if (!t) return false;
 				if (Array.isArray(t.path_params) && t.path_params.length) return true;
 				if (Array.isArray(t.query_params) && t.query_params.length) return true;
@@ -1351,12 +1312,12 @@
 			},
 
 			// ---------------------------------------------------------------
-			// Response 状态码切换
+			// Response status switching
 			// ---------------------------------------------------------------
 			responseCodes(t) {
 				const r = t && t.response_examples;
 				if (!r || typeof r !== 'object') return [];
-				// 按数字状态码升序，default/通配（4XX/5XX）放后面，便于扫读
+				// Numeric codes first; default/wildcards sort after concrete codes.
 				const keys = Object.keys(r);
 				const numeric = (k) => {
 					const m = /^(\d+)/.exec(k);
@@ -1385,7 +1346,7 @@
 			},
 
 			// ---------------------------------------------------------------
-			// JSON 渲染 / 复制
+			// JSON rendering / copy
 			// ---------------------------------------------------------------
 			formatJson(value) {
 				if (value === undefined || value === null) return '(无)';
@@ -1409,7 +1370,7 @@
 				}
 			},
 			fallbackCopy(text, done) {
-				// 非 https / 老浏览器兜底：临时 textarea + execCommand('copy')
+				// Fallback for non-HTTPS or older browsers.
 				try {
 					const ta = document.createElement('textarea');
 					ta.value = text;

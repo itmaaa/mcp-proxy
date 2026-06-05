@@ -22,12 +22,11 @@ var validModes = map[string]bool{"http": true, "sse": true, "stdio": true}
 var validAuthTypes = map[string]bool{"none": true, "basic": true, "bearer": true, "api_key": true}
 var timeoutPattern = regexp.MustCompile(`^\d+[smh]?$`)
 
-// getNextPort 在 max(port)+1 起最多探测 maxProbeAttempts 个端口，跳过被
-// 外部进程占用的端口，返回第一个可用的。全部都不可用时返回 maxPort+1
-// 让上层 probe 给出明确错误（避免静默无限循环）。
+// getNextPort starts from max(port)+1 and probes a bounded range for the first
+// available TCP port. If none is free, it returns maxPort+1 and lets the normal
+// validation path report the concrete bind error.
 //
-// host 应当跟实际启动时使用的一样（空串时默认 0.0.0.0），否则可能出现
-// "用 127.0.0.1 探通过但用 0.0.0.0 启动失败"的不一致。
+// host must match the later listen host to avoid probing a different address.
 func getNextPort(ctx context.Context, host string) int {
 	if host == "" {
 		host = "0.0.0.0"
@@ -47,13 +46,11 @@ func getNextPort(ctx context.Context, host string) int {
 	return maxPort + 1
 }
 
-// probePortAvailable 试探性 net.Listen + 立即关闭，验证端口是否可用。
-// host 必须与实际启动一致（0.0.0.0 / 127.0.0.1 等），避免 probe 跟实际
-// 启动用不同 host 时漏报。
+// probePortAvailable validates a port with net.Listen followed by immediate
+// close, using the same host as the real server start.
 //
-// 注意 TOCTOU：close 与真正的 OnStart 之间存在窗口期，外部进程可能在该
-// 窗口内抢占端口。这种极小概率场景由 server.startHTTPServer 中同步的
-// net.Listen + signalReady 兜底（POST 仍会拿到 5xx 而非静默成功）。
+// There is still a small TOCTOU window; startHTTPServer's real Listen remains
+// the final source of truth.
 func probePortAvailable(host string, port int) error {
 	addr := fmt.Sprintf("%s:%d", host, port)
 	ln, err := net.Listen("tcp", addr)
@@ -112,9 +109,8 @@ func validateEndpoint(req *appModels.Endpoint) error {
 	return nil
 }
 
-// checkPortUnique 确保 req.Port 没有被其他 endpoint 占用。
-// 注意：仅防"同库内端口冲突"，无法挡住端口被外部进程占用的情况
-// （那种场景需要在启动时真正 net.Listen 才能发现）。
+// checkPortUnique prevents port conflicts between stored endpoints. External
+// process conflicts are detected by the listen probe/start path.
 func checkPortUnique(ctx context.Context, req *appModels.Endpoint) error {
 	var conflict appModels.Endpoint
 	err := config.MustDB().WithContext(ctx).
@@ -155,19 +151,16 @@ func applyAndPersist(ctx context.Context, w http.ResponseWriter, req, existing *
 		utils.WriteBadRequest(w, err.Error())
 		return false
 	}
-	// 端口预连：把"启动时才发现的端口冲突"前置到写库前，避免半成功状态。
-	// 跳过条件：
-	//   - STDIO 模式不占用 TCP 端口
-	//   - PUT 时端口未变化（自己正在 listen 着，probe 必然冲突）
+	// Probe changed TCP ports before saving to avoid half-created endpoints.
+	// STDIO has no TCP port, and unchanged update ports are already listening.
 	if req.Mode != "stdio" && (existing == nil || existing.Port != req.Port) {
 		if err := probePortAvailable(req.Host, req.Port); err != nil {
 			utils.WriteBadRequest(w, err.Error())
 			return false
 		}
 	}
-	// 必须显式区分 Create 与 Update，并在两种路径都 Select("*")，
-	// 否则 GORM 会忽略 bool 零值 (false)，让列默认值 default:true 把 enabled
-	// 强行改回 true（导致用户无法以 disabled 状态保存 endpoint）。
+	// Select("*") ensures false bool values are persisted on both create and
+	// update paths.
 	var saveErr error
 	if existing == nil {
 		saveErr = db.WithContext(ctx).Select("*").Create(req).Error

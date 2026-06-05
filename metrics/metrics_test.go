@@ -16,7 +16,7 @@ import (
 
 func TestClassifyStatus(t *testing.T) {
 	cases := map[int]string{
-		0:   "error", // 传输层失败
+		0:   "error", // Transport failure.
 		100: "1xx",
 		200: "2xx",
 		204: "2xx",
@@ -25,7 +25,7 @@ func TestClassifyStatus(t *testing.T) {
 		404: "4xx",
 		500: "5xx",
 		502: "5xx",
-		// 非常规 HTTP 不会出现在生产，但要有兜底
+		// Non-standard HTTP codes should still have a fallback.
 		700: "other",
 	}
 	for code, want := range cases {
@@ -77,14 +77,14 @@ func TestHandler_ExposesUpstreamMetrics(t *testing.T) {
 	require.NoError(t, err)
 	out := string(body)
 
-	// 自定义指标应该都暴露出来
+	// Custom metrics should be exposed.
 	assert.Contains(t, out, "mcp_proxy_upstream_requests_total")
 	assert.Contains(t, out, "mcp_proxy_upstream_request_duration_seconds")
-	// 自带的 runtime / process collector 也该在
+	// Default runtime/process collectors should remain present.
 	assert.Contains(t, out, "go_goroutines")
 	assert.Contains(t, out, "process_resident_memory_bytes")
 
-	// 具体一行（精确到 label 组合）
+	// Exact label combinations should be emitted.
 	assert.True(t,
 		strings.Contains(out, `mcp_proxy_upstream_requests_total{endpoint="billing",method="POST",path="/v1/upload",status_class="2xx"} 1`),
 		"expected to find exactly one 2xx request line, got:\n%s", out,
@@ -101,7 +101,7 @@ func TestRegisterMetricsAPI_MountsOnMux(t *testing.T) {
 
 	mux := http.NewServeMux()
 	RegisterMetricsAPI(mux)
-	// nil mux 不应 panic
+	// nil mux should not panic.
 	RegisterMetricsAPI(nil)
 
 	srv := httptest.NewServer(mux)
@@ -116,22 +116,19 @@ func TestRegisterMetricsAPI_MountsOnMux(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(body), "mcp_proxy_upstream_requests_total")
 
-	// 没注册的路径应该是 404，证明 Register 只挂 /metrics 不副作用其他路径
+	// Other paths should remain untouched.
 	res2, err := http.Get(srv.URL + "/other")
 	require.NoError(t, err)
 	defer res2.Body.Close()
 	assert.Equal(t, http.StatusNotFound, res2.StatusCode)
 }
 
-// resetMetrics 清掉两个 vec 的所有 children，让多个测试之间不互相污染。
-// 不能直接 prometheus.Unregister + 重新 Register，因为那会破坏包级单例的
-// 引用关系，让其他测试拿到 stale 的 vec。
+// resetMetrics clears collector children so tests do not leak observations.
 func resetMetrics(t *testing.T) {
 	t.Helper()
 	upstreamRequestsTotal.Reset()
 	upstreamRequestDuration.Reset()
 }
 
-// 让 prometheus 包导入不被 unused linter 抓——上面两个 GetMetricWith 调用
-// 会用到 prometheus.Labels，这里加一行类型断言保留依赖语义。
+// Keep prometheus.Labels referenced for the compile-time dependency.
 var _ = prometheus.Labels{}

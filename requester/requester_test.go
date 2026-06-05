@@ -249,8 +249,7 @@ func TestHTTPRequester_RequiredParamFailureDoesNotHitUpstream(t *testing.T) {
 // transport and response failures.
 func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
 	t.Run("connection refused returns error not panic", func(t *testing.T) {
-		// 拿一个端口，立即 close，得到一个保证拒绝连接的地址。这是测试
-		// "dial 阶段就失败" 的最稳定方式，比写死 IP 端口更可靠。
+		// Bind and close a local port to get a reliable connection-refused URL.
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		require.NoError(t, err)
 		closedURL := "http://" + ln.Addr().String()
@@ -330,9 +329,7 @@ func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
 	})
 
 	t.Run("slow upstream is interrupted by client total timeout", func(t *testing.T) {
-		// 上游整段卡 500ms，客户端 timeout 100ms：应当在 client.Timeout 触发，
-		// 不应当真的等到上游写完。区别于 builder 阶段的 ctx 超时——这里测的
-		// 是 *http.Client.Timeout 这个保险丝。
+		// The total client timeout should interrupt a slow upstream response.
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(500 * time.Millisecond)
 			w.WriteHeader(http.StatusOK)
@@ -361,9 +358,7 @@ func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
 	})
 
 	t.Run("large response body is truncated in log summary", func(t *testing.T) {
-		// 发送一个 8KB body（超过 4KB 阈值）。executor 路径应当成功，但日志
-		// summary 必须只保留前缀；通过直接调 summarizeBodyForLog 做断言，
-		// 因为 zap field 内容不容易拦截。
+		// Oversize bodies should be summarized rather than logged in full.
 		body := make([]byte, defaultLogBodyByteThreshold*2)
 		for i := range body {
 			body[i] = 'x'
@@ -397,18 +392,17 @@ func TestHTTPRequester_UpstreamFailureModes(t *testing.T) {
 	t.Run("body field uses zap.Any for json so encoder skips escape noise", func(t *testing.T) {
 		body := []byte(`{"note":"abc","user":{"age":30,"name":"李超"}}`)
 		f := bodyLogField("body", body, "application/json")
-		// zap.Any 对 map[string]interface{} 走 ReflectType；JSON encoder 渲染时
-		// 不再额外转义，正好解决"日志里全是 \\\""的问题。
+		// zap.Any keeps JSON structured instead of double-escaped.
 		assert.Equal(t, zapcore.ReflectType, f.Type)
 		require.NotNil(t, f.Interface)
 
-		// 用 observer 端到端验证 encode 出来确实不带 \" 转义。
+		// Verify the observer sees structured JSON.
 		core, logs := observer.New(zap.InfoLevel)
 		log := zap.New(core)
 		log.Info("x", f)
 		entry := logs.All()[0]
 		require.Len(t, entry.Context, 1)
-		// reflect 类型在 observer 侧拿到的是原始 interface{}，断言结构化语义。
+		// Reflect fields keep the original structured value in observer tests.
 		got, ok := entry.Context[0].Interface.(map[string]interface{})
 		require.True(t, ok, "expected map[string]interface{}, got %T", entry.Context[0].Interface)
 		assert.Equal(t, "abc", got["note"])

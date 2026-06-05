@@ -14,9 +14,8 @@ type RouteExecutor func(ctx context.Context, params map[string]interface{}) (*Re
 type Request struct {
 	URL    string
 	Method string
-	// Body 已经物化成 []byte,避免 io.Reader 在日志打印 vs http.Client.Do
-	// 之间出现"读完就消费掉"的麻烦。HttpRequest 内部用 bytes.NewReader
-	// 包装这个切片;日志直接把它当字符串打。
+	// Body is materialized as bytes so it can be logged before http.Client
+	// consumes the request stream.
 	Body        []byte
 	Headers     map[string]string
 	ContentType string
@@ -39,20 +38,13 @@ type RouteConfig struct {
 	Headers     map[string]string `json:"headers"`
 	Parameters  Params            `json:"parameters"`
 
-	// ToolName 是 parser.generateTool 派生出来的 MCP tool 名(snake_case 形式
-	// 的 method_path),由 parser 在生成 tool 后回填,让 requester 打请求/响应
-	// 日志时能直接关联到具体 tool,运维不用从 url 反推。
+	// ToolName is filled by the parser so requester logs can name the MCP tool.
 	ToolName string `json:"tool_name,omitempty"`
 
-	// RequestExample 是这条 route 的"调用 args 模板"，结构跟客户端真正打到
-	// `tools/call` 时的 arguments 一样（path/query/header 顶层平铺，JSON body
-	// 裹一层 "body"，multipart 平铺）。dashboard / docs UI 用它做"复制即可
-	// 跑"的 example 区块，跟扁平的 BodyFields 互补。
+	// RequestExample mirrors the tools/call arguments shape for dashboard use.
 	RequestExample interface{} `json:"request_example,omitempty"`
 
-	// ResponseExamples 按 OpenAPI 状态码分组的响应 example。key 是 spec 原始
-	// 字符串（"200" / "default" / "4XX"），value 是按 schema 生成或 spec 显式
-	// 提供的 example 值。
+	// ResponseExamples are keyed by the raw OpenAPI status code string.
 	ResponseExamples map[string]interface{} `json:"response_examples,omitempty"`
 }
 

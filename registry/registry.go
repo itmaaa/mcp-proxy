@@ -22,12 +22,11 @@ type ServerRegistry struct {
 	entries []*Entry
 }
 
-// ProbeStatus 描述上游可达性探测的最新结果。zero value 表示"尚未探测",
-// 此时 dashboard 应展示成"等待首次探测"灰色而非误判为黄。
+// ProbeStatus stores the latest upstream reachability probe result.
 type ProbeStatus struct {
-	OK       bool      // 最近一次探测是否成功
-	At       time.Time // 探测完成时间(UTC),零值=未探测过
-	Err      string    // OK=false 时的简短错误描述,展示给用户
+	OK       bool      // Whether the latest probe succeeded.
+	At       time.Time // Probe completion time in UTC; zero means never probed.
+	Err      string    // Short user-facing error when OK is false.
 	Duration time.Duration
 }
 
@@ -36,15 +35,12 @@ type Entry struct {
 	Config *config.InstanceConfig
 	App    *fx.App
 
-	// probeMu 单独保护 probe,因为探测写发生在后台 goroutine,跟 entries
-	// 切片的读写完全独立——共用 ServerRegistry.mu 会让 List() 在 probe
-	// 高频写时被阻塞。
+	// Keep probe writes independent from registry list operations.
 	probeMu sync.RWMutex
 	probe   ProbeStatus
 }
 
-// SetProbe 由 health probe goroutine 在每次探测完成后调用,纯写入,不触发任何
-// 副作用。
+// SetProbe stores a health probe snapshot.
 func (e *Entry) SetProbe(s ProbeStatus) {
 	if e == nil {
 		return
@@ -54,7 +50,7 @@ func (e *Entry) SetProbe(s ProbeStatus) {
 	e.probeMu.Unlock()
 }
 
-// Probe 返回最近一次探测结果的快照。dashboard / web API 用它读状态。
+// Probe returns the latest health probe snapshot.
 func (e *Entry) Probe() ProbeStatus {
 	if e == nil {
 		return ProbeStatus{}

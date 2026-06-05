@@ -61,7 +61,7 @@ func TestSummarizeProbeErr(t *testing.T) {
 	}
 }
 
-// helper: 临时往 registry 塞一个 entry,Cleanup 自动移除,避免影响别的 case。
+// injectEntry registers a temporary endpoint entry and cleans it up.
 func injectEntry(t *testing.T, name, baseURL, docPath string) *registry.Entry {
 	t.Helper()
 	cfg := &config.InstanceConfig{}
@@ -127,9 +127,7 @@ func TestHealthProbe_HTTP5xx_MappedToYellow(t *testing.T) {
 }
 
 func TestHealthProbe_ConnRefused(t *testing.T) {
-	// 立刻关掉的 server 留下的 URL 在所有平台上都会立刻返回 connection
-	// refused / EOF / WSAECONNREFUSED, summarizeProbeErr 会归一成
-	// "connection refused"。
+	// A closed test server gives a stable refused connection target.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	url := srv.URL
 	srv.Close()
@@ -164,8 +162,7 @@ func TestHealthProbe_MissingURL(t *testing.T) {
 }
 
 func TestHealthProbe_StartStop_RunsAtLeastOneRound(t *testing.T) {
-	// 起一个能保证拉得到的 server,再起一个一定拉不到的 server,
-	// 验证 Start 跑完首轮探测后两个 entry 都有 ProbeStatus.At 非零。
+	// One reachable and one closed server should both be probed in round one.
 	okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
@@ -178,11 +175,11 @@ func TestHealthProbe_StartStop_RunsAtLeastOneRound(t *testing.T) {
 	okEntry := injectEntry(t, "probe-loop-ok", okSrv.URL, "/openapi.json")
 	badEntry := injectEntry(t, "probe-loop-bad", badURL, "/openapi.json")
 
-	hp := NewHealthProbe(time.Hour, 2*time.Second) // ticker 间隔故意大,只验首轮
+	hp := NewHealthProbe(time.Hour, 2*time.Second) // Long ticker; only first round matters.
 	hp.Start(context.Background())
 	defer hp.Stop()
 
-	// 等首轮完成。两个 probe 并发跑,等到两边都写过即可。
+	// Wait until both concurrent probes have written a status.
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if !okEntry.Probe().At.IsZero() && !badEntry.Probe().At.IsZero() {
@@ -200,8 +197,7 @@ func TestHealthProbe_StartStop_RunsAtLeastOneRound(t *testing.T) {
 }
 
 func TestProbeStatus_ConcurrentReadWriteIsRaceFree(t *testing.T) {
-	// 用 -race 跑这个 case,如果 Entry.SetProbe / Probe 的锁有问题
-	// race detector 会报警。对手是 100 goroutine 同时读+写,持续 100ms。
+	// With -race, concurrent Probe/SetProbe calls should stay clean.
 	cfg := &config.InstanceConfig{}
 	cfg.Endpoint.Name = fmt.Sprintf("race-%d", time.Now().UnixNano())
 	registry.Global.AddOrReplace(nil, cfg, nil)

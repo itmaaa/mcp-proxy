@@ -13,24 +13,23 @@ import (
 	"mcp-proxy/utils"
 )
 
-// endpointView 是 GET /mcp/api/endpoints 的响应单元,在 DB row 之上叠加
-// dashboard 关心的运行时状态。把它定义成 web 层私有结构,避免给 GORM
-// model 加非持久化字段污染存储语义。
+// endpointView is the GET /mcp/api/endpoints response item. It adds dashboard
+// runtime state on top of the persisted endpoint row.
 type endpointView struct {
 	appModels.Endpoint
-	// Status 给前端 .dot 上色用,枚举:
-	//   green  — endpoint 已启动 + 上游可达
-	//   yellow — endpoint 已启动 + 上游不可达(超时/refused/5xx)
-	//   red    — endpoint 启用但启动失败,不在 registry 里
-	//   gray   — 未启用,或刚启动尚未完成首轮探测
+	// Status drives the dashboard dot color:
+	//   green  — endpoint is running and upstream is reachable
+	//   yellow — endpoint is running but upstream probe failed
+	//   red    — endpoint is enabled but not registered
+	//   gray   — endpoint is disabled or waiting for its first probe
 	Status      string     `json:"status"`
 	ProbeAt     *time.Time `json:"probe_at,omitempty"`
 	ProbeError  string     `json:"probe_error,omitempty"`
 	ProbeMillis int64      `json:"probe_ms,omitempty"`
 }
 
-// computeEndpointStatus 把 DB 行 + registry 里的 probe 结果合成成单字
-// 状态枚举,详细规则见 endpointView.Status 的注释。
+// computeEndpointStatus combines the DB row and latest registry probe into
+// the dashboard status enum.
 func computeEndpointStatus(ep *appModels.Endpoint) endpointView {
 	view := endpointView{Endpoint: *ep}
 	if !ep.Enabled {
@@ -44,8 +43,7 @@ func computeEndpointStatus(ep *appModels.Endpoint) endpointView {
 	}
 	probe := entry.Probe()
 	if probe.At.IsZero() {
-		// 启动成功但 health probe 还没跑完首轮,先按"未知"展示,
-		// 几秒后会自动转绿/黄。
+		// The endpoint is running, but no health probe has completed yet.
 		view.Status = "gray"
 		return view
 	}
@@ -141,8 +139,7 @@ func handleEndpointsItem(w http.ResponseWriter, r *http.Request) {
 			utils.WriteInternalError(w, err.Error())
 			return
 		}
-		// 在同一事务中清理 endpoint 及其关联的 swagger_docs / swagger_paths，
-		// 避免再次以同名创建时复用旧缓存与 path 开关状态。
+		// Delete endpoint data and its swagger cache/toggles together.
 		if err := db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 			if err := tx.Delete(&appModels.Endpoint{}, "name = ?", name).Error; err != nil {
 				return err
@@ -189,7 +186,7 @@ func handleEndpointsToggleEnabled(w http.ResponseWriter, r *http.Request) {
 	}
 	previous := ep.Enabled
 	ep.Enabled = payload.Enabled
-	// 必须 Select("enabled") 才能让 GORM 写入 false 值（避免被 default:true 覆盖）。
+	// Select("enabled") is required so GORM writes false values.
 	if err := db.WithContext(r.Context()).Model(&ep).Select("enabled").Updates(&ep).Error; err != nil {
 		utils.WriteInternalError(w, err.Error())
 		return

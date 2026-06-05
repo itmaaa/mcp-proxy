@@ -46,10 +46,8 @@ func (m JSONMap) Value() (driver.Value, error) {
 // Endpoint is the GORM model for endpoints table
 type Endpoint struct {
 	Name string `gorm:"primaryKey;size:128" json:"name"`
-	// 注意：不要给 Enabled 加 `default:true` tag。GORM 在 Create / Updates 时
-	// 会把带 default 的 bool 零值（false）当成"未设置"忽略掉，导致 enabled=false
-	// 落库后被列默认值改回 true。默认值在 web/endpoints_validation.go 的
-	// applyAndPersist 中显式处理。
+	// Do not add `default:true`: GORM treats false as unset for defaulted bools.
+	// applyAndPersist owns the defaulting path explicitly.
 	Enabled    bool      `gorm:"not null" json:"enabled"`
 	Version    string    `gorm:"size:64;not null;default:''" json:"version"`
 	Mode       string    `gorm:"size:16;not null;default:'http'" json:"mode"`

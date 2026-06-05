@@ -56,32 +56,29 @@ func main() {
 
 	logger.Info("MCP PROXY SERVER STARTED", zap.Int("FX APP NUMBERS:", len(registry.Global.List())))
 
-	// 启动主进程 HTTP 服务，提供聚合接口
+	// Start the dashboard HTTP server.
 	dashboardSrv := startDashboardServer()
 
-	// 启动上游健康探测后台 goroutine,30s 一轮(详见 endpoint/healthprobe.go)。
-	// 必须在 dashboard 启动后再起,否则首次探测的写回时点 dashboard 还
-	// 没就绪,无功——不过等一下 ticker 也无所谓。
+	// Start health probing after the dashboard is ready to receive probe updates.
 	healthProbe := endpoint.NewHealthProbe(0, 0)
 	healthProbe.Start(context.Background())
 
-	// 等待中断信号
+	// Wait for shutdown.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	<-sigCh
 
-	// 优雅关闭聚合服务
+	// Stop the dashboard first so it no longer accepts mutations.
 	{
 		ctx, cancel := context.WithTimeout(context.Background(), dashboardShutdownTimeout)
 		defer cancel()
 		_ = dashboardSrv.Shutdown(ctx)
 	}
 
-	// 停掉健康探测,等当前一轮收尾。Stop 内部 cancel + WaitGroup 等待,
-	// 不会比 endpointShutdownTimeout 更慢,所以放这里串行最简单。
+	// Stop health probing before shutting down endpoint apps.
 	healthProbe.Stop()
 
-	// 优雅关闭所有应用（各自内部会关闭其 HTTP/SSE/STDIO 服务）
+	// Stop all endpoint apps.
 	for i, entry := range registry.Global.List() {
 		if entry == nil || entry.App == nil {
 			continue
@@ -99,7 +96,7 @@ func main() {
 	logger.Warn("MCP PROXY SERVER EXITED")
 }
 
-// 启动主进程 HTTP 服务，暴露聚合接口
+// startDashboardServer exposes the dashboard and aggregate APIs.
 func startDashboardServer() *http.Server {
 	host := config.Cfg.Server.Host
 	if host == "" {
@@ -123,8 +120,7 @@ func startDashboardServer() *http.Server {
 	// Register auth token route if AppAuth is enabled
 	web.RegisterAuthTokenAPI(mux)
 
-	// Prometheus 指标暴露在 /metrics——mcp_proxy_upstream_*（自定义）
-	// 加 client_golang 默认的 go_* / process_* runtime 指标。
+	// /metrics exposes custom upstream metrics plus the default Go/process collectors.
 	metrics.RegisterMetricsAPI(mux)
 
 	httpSrv := &http.Server{

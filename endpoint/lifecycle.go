@@ -12,11 +12,8 @@ import (
 	"mcp-proxy/registry"
 )
 
-// reloadPortDrainGrace 是 reload 时 Stop 完到 Start 之间的等待时间。
-// fx.App.Stop 返回 ≠ TCP listener 已经真正关闭——OnStop hook 只 cancel
-// 了 ctx,server goroutine 还在做 http.Server.Shutdown(等 in-flight 请
-// 求耗尽)。在这个窗口里直接重新 bind 同一端口会撞上"Only one usage of
-// each socket address"。粗暴 sleep 几秒等端口完全释放,简单且有效。
+// reloadPortDrainGrace gives http.Server.Shutdown time to release the port
+// before reload binds it again.
 const reloadPortDrainGrace = 5 * time.Second
 
 // startLocks provides per-endpoint mutexes to prevent concurrent start/reload
@@ -88,7 +85,7 @@ func ReloadEndpoint(ctx context.Context, name string) error {
 	if err := StopEndpoint(ctx, name); err != nil {
 		return err
 	}
-	// Stop 返回 ≠ 端口已释放,见 reloadPortDrainGrace 注释。
+	// Stop can return before the listener is fully released.
 	time.Sleep(reloadPortDrainGrace)
 	return StartEndpointByName(name)
 }

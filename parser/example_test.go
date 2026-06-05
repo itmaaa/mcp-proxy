@@ -18,7 +18,7 @@ func TestGenerateExampleFromSchema_NilOrEmpty(t *testing.T) {
 	assert.Nil(t, generateExampleFromSchema(nil))
 	assert.Nil(t, generateExampleFromSchema(&openapi3.SchemaRef{}))
 
-	// 没有 type 信息时退化成空 object，让前端能看到一个 {} 占位
+	// Typeless schemas fall back to an empty object placeholder.
 	got := generateExampleFromSchema(&openapi3.SchemaRef{Value: &openapi3.Schema{}})
 	assert.Equal(t, map[string]interface{}{}, got)
 }
@@ -91,7 +91,7 @@ func TestGenerateExampleFromSchema_Array(t *testing.T) {
 	}}
 	assert.Equal(t, []interface{}{"string"}, generateExampleFromSchema(arr))
 
-	// 没声明 items 时给个字符串占位，避免空数组让前端不知道元素类型
+	// Arrays without items still show an element placeholder.
 	arrNoItems := &openapi3.SchemaRef{Value: &openapi3.Schema{
 		Type: &openapi3.Types{openapi3.TypeArray},
 	}}
@@ -127,8 +127,7 @@ func TestGenerateExampleFromSchema_NestedObject(t *testing.T) {
 }
 
 func TestGenerateExampleFromSchema_AllOfMergesProperties(t *testing.T) {
-	// allOf：基类 + 扩展字段。这是 Go gin-swagger 生成的 swagger 2.0 spec
-	// 里最常见的模式（也是 P5 之外曾经导致 dashboard Response 显示 {} 的根因）。
+	// Common gin-swagger shape: base response object plus extension fields.
 	base := &openapi3.SchemaRef{Value: &openapi3.Schema{
 		Type: &openapi3.Types{openapi3.TypeObject},
 		Properties: map[string]*openapi3.SchemaRef{
@@ -155,7 +154,7 @@ func TestGenerateExampleFromSchema_AllOfMergesProperties(t *testing.T) {
 }
 
 func TestGenerateExampleFromSchema_AllOfWithSiblingProperties(t *testing.T) {
-	// allOf 顶层 schema 同级又写了 properties——非主流但合法的写法
+	// allOf with sibling properties is uncommon but valid.
 	composed := &openapi3.SchemaRef{Value: &openapi3.Schema{
 		Properties: map[string]*openapi3.SchemaRef{
 			"sibling": {Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}}},
@@ -204,7 +203,7 @@ func TestGenerateExampleFromSchema_AnyOfPicksFirst(t *testing.T) {
 }
 
 func TestGenerateExampleFromSchema_NoTypeButHasProperties(t *testing.T) {
-	// schema 没显式 Type 字段，但有 Properties——按 object 推导而不是给空 {}
+	// Properties imply object even when Type is omitted.
 	s := &openapi3.SchemaRef{Value: &openapi3.Schema{
 		Properties: map[string]*openapi3.SchemaRef{
 			"flag": {Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeBoolean}}},
@@ -215,8 +214,7 @@ func TestGenerateExampleFromSchema_NoTypeButHasProperties(t *testing.T) {
 }
 
 func TestGenerateExampleFromSchema_DepthGuard(t *testing.T) {
-	// 手工构造一条很深的链 schema：root -> next -> next -> ...
-	// 只是为了验证 depth 超过 exampleMaxDepth 时不会无限展开 / stack overflow
+	// Build a deep linked schema to verify the depth guard.
 	deep := &openapi3.SchemaRef{Value: &openapi3.Schema{
 		Type:       &openapi3.Types{openapi3.TypeObject},
 		Properties: map[string]*openapi3.SchemaRef{},
@@ -231,24 +229,24 @@ func TestGenerateExampleFromSchema_DepthGuard(t *testing.T) {
 		cur = next.Value
 	}
 
-	// 不应该 panic / stack overflow
+	// Should not panic or overflow the stack.
 	got := generateExampleFromSchema(deep)
 	assert.NotNil(t, got)
 
-	// 走到底应该看到 "<...>" 占位字符串（被 depth guard 截断）
-	require.Equal(t, exampleMaxDepth, exampleMaxDepth) // 防止 lint 抱怨未使用
+	// The chain should eventually show the truncation placeholder.
+	require.Equal(t, exampleMaxDepth, exampleMaxDepth) // Keep the constant referenced.
 	curMap, ok := got.(map[string]interface{})
 	require.True(t, ok)
 	for i := 0; i < exampleMaxDepth; i++ {
 		next, ok := curMap["next"].(map[string]interface{})
 		if !ok {
-			// 已经被截断成字符串占位
+			// Already truncated to the string placeholder.
 			assert.Equal(t, "<...>", curMap["next"])
 			return
 		}
 		curMap = next
 	}
-	// 最深一层应该是 "<...>"
+	// The deepest visible level should be truncated.
 	assert.Equal(t, "<...>", curMap["next"])
 }
 
@@ -319,7 +317,7 @@ func TestBuildRequestExample_MultipartFlat(t *testing.T) {
 	m, ok := got.(map[string]interface{})
 	require.True(t, ok)
 
-	// multipart 字段全部顶层平铺，不裹 body
+	// Multipart fields stay flat and are not wrapped in body.
 	assert.Equal(t, "string", m["image_data"])
 	assert.Equal(t, "string", m["image_url"])
 	assert.Equal(t, "<binary>", m["image_file"])
@@ -341,12 +339,9 @@ func TestBuildRequestExample_MultipartFallbackFieldName(t *testing.T) {
 // buildResponseExamples
 // ---------------------------------------------------------------------------
 
-// TestSwagger2AllOfRefResolved 模拟 catalog / billing 这种 Go gin-swagger
-// 生成的 swagger 2.0 spec 里"allOf: [{$ref: Result}, {properties: {data}}]"
-// 模式：转换成 OpenAPI 3 后，ref 必须被 resolve（SchemaRef.Value 非 nil），
-// 否则我们的 example 生成器只能合并到 data 字段，丢掉基类的 code/message。
-//
-// 这是 dashboard 上 Response 显示 "{}" 的根因之一——发现后这个测试用来防止回归。
+// TestSwagger2AllOfRefResolved covers gin-swagger's swagger 2.0 allOf+ref
+// response shape. The converted OpenAPI 3 schema must resolve refs so base
+// fields are kept in dashboard response examples.
 func TestSwagger2AllOfRefResolved(t *testing.T) {
 	const spec = `{
 		"swagger": "2.0",
@@ -386,7 +381,7 @@ func TestSwagger2AllOfRefResolved(t *testing.T) {
 	op := doc.Paths.Find("/x").Get
 	require.NotNil(t, op)
 
-	// 先确认转换后 schema 结构：response 里应该是 allOf，第一个子项是 $ref
+	// Confirm the converted response schema still uses allOf.
 	respRef := op.Responses.Map()["200"]
 	require.NotNil(t, respRef)
 	mt := respRef.Value.Content.Get("application/json")
@@ -395,10 +390,7 @@ func TestSwagger2AllOfRefResolved(t *testing.T) {
 	require.NotNil(t, mt.Schema.Value)
 	require.NotEmpty(t, mt.Schema.Value.AllOf, "expected allOf to be preserved through 2->3 conversion")
 
-	// 关键诊断：第一个 allOf 子项（原 $ref）的 Value 必须 populate。
-	// 如果这里 Value 是 nil，说明 openapi2conv.ToV3 没 resolve ref，
-	// 后续 mergeAllOfExample 会丢掉基类字段——需要在 parseOpenAPISpec 里
-	// 显式调 loader.ResolveRefsIn 之类的方法。
+	// The first allOf item came from a ref and must have Value populated.
 	firstSub := mt.Schema.Value.AllOf[0]
 	require.NotNil(t, firstSub, "allOf[0] should not be nil")
 	if firstSub.Value == nil {
@@ -406,7 +398,7 @@ func TestSwagger2AllOfRefResolved(t *testing.T) {
 			"Ref: %q. Need to add ref resolution in parseOpenAPISpec.", firstSub.Ref)
 	}
 
-	// 走完整 example 生成链路，验证最终输出包含基类字段 + 扩展字段
+	// Verify the full example path keeps base and extension fields.
 	got := buildResponseExamples(op)
 	require.NotNil(t, got)
 	body, ok := got["200"].(map[string]interface{})
@@ -481,15 +473,13 @@ func TestBuildResponseExamples_SchemaFallback(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{"error": "string"}, got["4XX"])
 }
 
-// TestBuildResponseExamples_DescriptionFallbackForEmptyContent 守住"声明了
-// 状态码但没 content"的 spec 分支：以前这里直接 continue 把整个 code 丢掉,
-// 导致 dashboard 上看不到 4XX/5XX 的 tab,用户误以为这个 tool 不存在错误返回。
-// 修后这种 response 也保留到 map,值是用 description 包出来的占位字符串。
+// TestBuildResponseExamples_DescriptionFallbackForEmptyContent keeps response
+// status codes visible even when they only declare a description.
 func TestBuildResponseExamples_DescriptionFallbackForEmptyContent(t *testing.T) {
 	op := &openapi3.Operation{Responses: openapi3.NewResponses()}
 	desc200 := "ok"
 	desc400 := "bad request"
-	desc500 := "" // 故意空 description,验证兜底文案
+	desc500 := "" // Empty description exercises the fallback text.
 	op.Responses.Set("200", &openapi3.ResponseRef{Value: &openapi3.Response{
 		Description: &desc200,
 		Content: openapi3.Content{
@@ -502,7 +492,7 @@ func TestBuildResponseExamples_DescriptionFallbackForEmptyContent(t *testing.T) 
 	}})
 	op.Responses.Set("400", &openapi3.ResponseRef{Value: &openapi3.Response{
 		Description: &desc400,
-		// 没 Content
+		// No content.
 	}})
 	op.Responses.Set("500", &openapi3.ResponseRef{Value: &openapi3.Response{
 		Description: &desc500,
@@ -511,10 +501,10 @@ func TestBuildResponseExamples_DescriptionFallbackForEmptyContent(t *testing.T) 
 	got := buildResponseExamples(op)
 	require.NotNil(t, got)
 
-	// 200 仍按 schema 推导,这里 schema 没 properties → 空 object
+	// 200 still renders from schema; no properties means an empty object.
 	assert.Equal(t, map[string]interface{}{}, got["200"])
 
-	// 400 / 500 必须出现在 map 里,值是 description 占位字符串
+	// 400 / 500 must remain present as description placeholders.
 	assert.Equal(t, "<bad request>", got["400"])
 	assert.Equal(t, "<no schema>", got["500"])
 }

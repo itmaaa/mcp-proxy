@@ -9,8 +9,8 @@ import (
 	"mcp-proxy/registry"
 )
 
-// computeEndpointStatus 是 dashboard 三色状态的唯一来源,本测试文件穷尽
-// 列举它的各分支,避免后续重构时手抖把状态机改坏。
+// computeEndpointStatus is the dashboard status source; these tests cover each
+// branch of the status enum.
 
 func TestComputeEndpointStatus_Disabled(t *testing.T) {
 	ep := &appModels.Endpoint{Name: "x", Enabled: false}
@@ -24,8 +24,8 @@ func TestComputeEndpointStatus_Disabled(t *testing.T) {
 }
 
 func TestComputeEndpointStatus_EnabledButNotInRegistry_IsRed(t *testing.T) {
-	// 不往 registry 加任何条目,模拟"enabled=true 但启动失败"。
-	registry.Global.RemoveByService("ghost") // 防御性清理
+	// No registry entry simulates an enabled endpoint that failed to start.
+	registry.Global.RemoveByService("ghost") // Defensive cleanup.
 	ep := &appModels.Endpoint{Name: "ghost", Enabled: true}
 	got := computeEndpointStatus(ep)
 	if got.Status != "red" {

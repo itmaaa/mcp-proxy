@@ -50,11 +50,8 @@ type Server struct {
 	mcp       *mcpserver.MCPServer
 	httpSrv   *http.Server
 
-	// readyCh 在 Start 完成端口绑定（HTTP/SSE 模式 net.Listen 成功后）或
-	// 进入 STDIO 读循环前关闭，用来让 fx OnStart hook 同步等到"服务已就
-	// 绪"事件，从而把端口绑定失败这种错误冒泡回 HTTP handler。
-	// readyOnce 确保 Restart 等场景下多次调用 startHTTPServer 时只 close
-	// 一次（向已关闭通道写或重复关闭会 panic）。
+	// readyCh closes when startup reaches the point callers can treat as ready.
+	// readyOnce prevents duplicate closes during restart paths.
 	readyCh   chan struct{}
 	readyOnce sync.Once
 }
@@ -112,7 +109,7 @@ func (s *Server) setupTools() error {
 	}
 
 	routes := s.parser.GetRouteTools()
-	// 仅为启用状态的路径注册工具
+	// Register only enabled paths when DB state is available.
 	enabledMap := s.LoadEnabledPathMap()
 	for _, route := range routes {
 		// When the DB has any rows for this service we honor them: a path is

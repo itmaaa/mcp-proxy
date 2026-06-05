@@ -15,17 +15,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// Start 在配置的模式下启动服务并阻塞直到 ctx 取消或服务出错。
-//
-// 同步语义（重要）：
-//   - HTTP / SSE 模式下 net.Listen 在本 goroutine 内同步完成，失败时
-//     Start 立即返回 error，且 Ready() 通道不会关闭；
-//   - listen 成功后 Ready() 通道关闭，之后 Serve 在后台 goroutine 内
-//     运行，本方法继续阻塞等待 ctx.Done() 或运行期错误；
-//   - STDIO 模式没有端口绑定，进入读循环前立即关闭 Ready()。
-//
-// 这套约定让 fx OnStart hook 能够区分"绑定失败"和"绑定成功后的运行
-// 错误"，避免端口冲突这种立即性错误变成静默 200 OK。
+// Start runs the configured transport and blocks until ctx is cancelled or the
+// server fails. HTTP/SSE bind synchronously so startup errors surface to fx.
 func (s *Server) Start(ctx context.Context) error {
 	switch s.config.Server.Mode {
 	case config.ServerModeSSE:
@@ -39,26 +30,24 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 }
 
-// Ready 返回一个一次性通道，在 net.Listen 成功（HTTP/SSE 模式）或进入
-// STDIO 读循环前关闭。listen 失败时通道永远不会关闭，调用方应同时监听
-// Start 的返回错误。
+// Ready closes once the transport is usable. Bind failures leave it open.
 func (s *Server) Ready() <-chan struct{} {
 	return s.readyCh
 }
 
-// signalReady 关闭 readyCh，幂等。
+// signalReady closes readyCh once.
 func (s *Server) signalReady() {
 	s.readyOnce.Do(func() { close(s.readyCh) })
 }
 
 func (s *Server) Restart() {
-	// 重建 MCP 实例
+	// Rebuild the MCP instance before re-registering tools.
 	s.mcp = mcpserver.NewMCPServer(s.config.Server.Name, s.config.Server.Version)
 	if err := s.setupTools(); err != nil {
 		logger.Error("Reload setup tools failed", zap.Error(err))
 		return
 	}
-	// 仅 HTTP/SSE 需要热重启
+	// Only HTTP/SSE have a live HTTP server to swap.
 	switch s.config.Server.Mode {
 	case config.ServerModeHTTP:
 		s.restartHTTPServer("HTTP")
@@ -67,10 +56,7 @@ func (s *Server) Restart() {
 	}
 }
 
-// startHTTPServer 同步执行 net.Listen，listen 成功后通过 signalReady
-// 通知外部"已就绪"，再用 http.Server.Serve 进入运行循环。listen 失败
-// 时立即返回 error，调用方（Start 的 goroutine）能把错误同步抛回 fx
-// OnStart hook。
+// startHTTPServer binds before signaling readiness, then serves until shutdown.
 func (s *Server) startHTTPServer(ctx context.Context, mode string) error {
 	ln, err := net.Listen("tcp", s.addr())
 	if err != nil {
@@ -78,12 +64,12 @@ func (s *Server) startHTTPServer(ctx context.Context, mode string) error {
 	}
 
 	mcpHandler := s.newMCPHandler(mode)
-	//将StreamableHTTPServer作为一个http.Handler挂载到另一个http server上，在这个路由器上方便扩展性
+	// Mount the MCP transport under the project HTTP middleware.
 	httpSrv := s.newHTTPServer(mcpHandler)
-	// 保存引用，便于后续热重载
+	// Keep the server reference for later hot reload.
 	s.httpSrv = httpSrv
 
-	// listen 已成功，对外发"就绪"信号
+	// Bind succeeded; callers can now treat the endpoint as ready.
 	s.signalReady()
 
 	errChan := make(chan error, 1)
@@ -123,11 +109,10 @@ func (s *Server) startHTTPServer(ctx context.Context, mode string) error {
 
 func (s *Server) restartHTTPServer(mode string) {
 	mcpHandler := s.newMCPHandler(mode)
-	//将StreamableHTTPServer作为一个http.Handler挂载到另一个http server上，在这个路由器上方便扩展性
 	newSrv := s.newHTTPServer(mcpHandler)
 	old := s.httpSrv
 	s.httpSrv = newSrv
-	// 再优雅关闭旧实例，释放端口
+	// Shut down the old instance after swapping the reference.
 	if old != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		_ = old.Shutdown(ctx)
@@ -148,7 +133,7 @@ func (s *Server) restartHTTPServer(mode string) {
 func (s *Server) ServeSTDIO(ctx context.Context) error {
 	logger.Info("Starting STDIO server")
 	stdioServer := mcpserver.NewStdioServer(s.mcp)
-	// STDIO 没有端口绑定动作，对外立即"就绪"
+	// STDIO has no port binding phase.
 	s.signalReady()
 	return stdioServer.Listen(ctx, os.Stdin, os.Stdout)
 }

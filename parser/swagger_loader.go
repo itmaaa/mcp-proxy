@@ -20,11 +20,11 @@ import (
 // caller whether the bytes were just fetched from the remote (true) or served
 // from the DB cache (false).
 func (p *SwaggerParser) loadSwaggerData(conf *config.InstanceConfig) ([]byte, bool, error) {
-	// 1) 优先从数据库读取
+	// 1) Prefer the DB cache.
 	if data := loadSwaggerFromDB(conf.Endpoint.Name); len(data) > 0 {
 		return data, false, nil
 	}
-	// 2) 数据库没有则远程拉取并入库
+	// 2) Fetch remotely and persist when cache is missing.
 	data, err := fetchAndPersistSwagger(conf)
 	if err != nil {
 		return nil, false, err
@@ -66,17 +66,18 @@ func fetchAndPersistSwagger(conf *config.InstanceConfig) ([]byte, error) {
 // failures are logged-and-ignored — the caller already has the data in memory.
 func persistSwaggerToDB(name string, data []byte) {
 	db := config.MustDB()
-	// 确保表存在
+	// Ensure cache tables exist before the upsert.
 	_ = db.AutoMigrate(&appModels.SwaggerDoc{}, &appModels.SwaggerPath{})
 	doc := appModels.SwaggerDoc{Name: name, Content: string(data)}
-	// 基于 name 唯一索引进行 upsert
+	// Upsert by the unique name index.
 	_ = db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "name"}},
 		DoUpdates: clause.AssignmentColumns([]string{"content", "updated_at"}),
 	}).Create(&doc).Error
 }
 
-// fetchSwaggerBytes 获取远程 swagger 文档的 UTF-8 字节（若为 JSON 则进行缩进格式化）
+// fetchSwaggerBytes downloads the remote swagger document and pretty-prints
+// JSON responses for stable storage.
 func fetchSwaggerBytes(ec *config.EndpointConfig, timeout time.Duration) ([]byte, error) {
 	url := ec.BaseURL + ec.DocPath
 
@@ -101,7 +102,7 @@ func fetchSwaggerBytes(ec *config.EndpointConfig, timeout time.Duration) ([]byte
 	if err != nil {
 		return nil, fmt.Errorf("读取响应失败: %w", err)
 	}
-	// 若为 JSON，尝试美化缩进
+	// Pretty-print JSON when possible.
 	var tmp interface{}
 	if json.Unmarshal(body, &tmp) == nil {
 		var buf bytes.Buffer
