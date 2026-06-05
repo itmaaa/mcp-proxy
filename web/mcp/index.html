@@ -29,15 +29,20 @@
 		.item-main { display: flex; gap: 8px; }
 		.item-texts { min-width: 0; }
 		.item-actions { display: flex; gap: 6px; align-items: center; }
-		.endpoint-actions { display: grid; grid-template-columns: repeat(2, minmax(52px, 1fr)); gap: 6px; align-content: start; min-width: 120px; }
-		.endpoint-actions .action { width: 100%; text-align: center; }
-		.action { background: #1f2937; border: 1px solid #334155; color: #e5e7eb; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+		.endpoint-actions { display: grid; grid-template-columns: repeat(2, 30px); gap: 6px; align-content: start; min-width: 66px; }
+		.endpoint-actions .action { width: 100%; }
+		.action { background: #1f2937; border: 1px solid #334155; color: #e5e7eb; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+		.action.icon-only, .btn-sm.icon-only { width: 30px; height: 28px; padding: 0; }
 		.action:disabled { opacity: .6; cursor: default; }
 		.action-edit { background: #1e3a5f; border-color: #31557f; }
 		.action-toggle { background: #274d3f; border-color: #356457; }
 		.action-toggle-off { background: #5c4518; border-color: #7a5b22; }
 		.action-reload { background: #4c356f; border-color: #67488f; }
 		.action-delete { background: #6a2b2b; border-color: #8b3a3a; }
+		.icon { width: 14px; height: 14px; flex: 0 0 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+		.endpoint-actions .icon { width: 16px; height: 16px; flex-basis: 16px; }
+		.icon-spin { animation: icon-spin 1s linear infinite; }
+		@keyframes icon-spin { to { transform: rotate(360deg); } }
 		.item-brief { margin-top: 2px; font-size: 12px; color: #9ca3af; }
 		.col-head { padding: 12px 14px; border-bottom: 1px solid #1f2937; color: #f3f4f6; font-size: 16px; font-weight: 700; letter-spacing: .2px; }
 		.toolbar { display: flex; gap: 12px; margin-bottom: 16px; width: 100%; }
@@ -69,7 +74,7 @@
 		.badge-off { background: #3f3f46; color: #a1a1aa; border-color: #27272a; }
 		.badge-disabled { opacity: .5; }
 		.tool.disabled { opacity: .55; }
-		.toggle-enable { position: absolute; top: 10px; right: 12px; }
+		.toggle-enable { position: absolute; top: 10px; right: 12px; display: inline-flex; align-items: center; justify-content: center; width: auto; height: auto; padding: 2px 8px; border-radius: 9999px; }
 		.badge-get { background: #14532d; }
 		.badge-post { background: #1d4ed8; }
 		.badge-put { background: #9a3412; }
@@ -158,7 +163,8 @@
 		.copy-btn {
 			position: absolute; top: 6px; right: 8px;
 			background: #1f2937; border: 1px solid #334155; color: #cbd5e1;
-			border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+			border-radius: 6px; padding: 0; width: 28px; height: 24px; font-size: 11px; cursor: pointer;
+			display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 		}
 		.copy-btn:hover { background: #283347; }
 		.copy-btn.ok { background: #14532d; border-color: #166534; color: #d1fae5; }
@@ -179,7 +185,7 @@
 
 		/* endpoints sidebar quick-add (可选) */
 		.input-sm { background: #0f172a; border: 1px solid #1f2937; border-radius: 6px; padding: 6px 8px; color: #e5e7eb; outline: none; width: 100%; }
-		.btn-sm { background: #1f2937; border: 1px solid #334155; border-radius: 8px; color: #e5e7eb; padding: 6px 10px; cursor: pointer; }
+		.btn-sm { background: #1f2937; border: 1px solid #334155; border-radius: 8px; color: #e5e7eb; padding: 6px 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 		.btn-sm:disabled { opacity: .6; cursor: default; }
 		.form { padding: 10px 12px; border-bottom: 1px solid #1f2937; }
 		.form-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
@@ -190,6 +196,20 @@
 	</style>
 	</head>
 <body>
+	<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
+		<symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14"></path><path d="M5 12h14"></path></symbol>
+		<symbol id="icon-pencil" viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="M14 7l3 3"></path></symbol>
+		<symbol id="icon-check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"></path></symbol>
+		<symbol id="icon-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></symbol>
+		<symbol id="icon-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"></circle></symbol>
+		<symbol id="icon-ban-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M8 16L16 8"></path></symbol>
+		<symbol id="icon-loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-9 9"></path><path d="M3 12a9 9 0 0 1 9-9"></path></symbol>
+		<symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.3 6.3L3 15"></path><path d="M3 15h6v6"></path><path d="M3 12A9 9 0 0 1 18.3 5.7L21 9"></path><path d="M21 9h-6V3"></path></symbol>
+		<symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></symbol>
+		<symbol id="icon-x" viewBox="0 0 24 24"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></symbol>
+		<symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M5 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></symbol>
+		<symbol id="icon-save" viewBox="0 0 24 24"><path d="M5 3h12l2 2v16H5z"></path><path d="M8 3v6h8"></path><path d="M8 21v-7h8v7"></path></symbol>
+	</svg>
 	<header>
 		<h1>MCP Proxy - Server</h1>
 	</header>
@@ -211,8 +231,8 @@
 			<div class="sidebar">
 				<div class="col-head">Endpoints</div>
 				<div class="sidebar-header" style="gap:6px;">
-					<input class="input-sm" placeholder="搜索 endpoint..." v-model.trim="epQuery" @input="applyEpFilter" style="flex:1" />
-					<button class="btn-sm" @click="openCreate" :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">新建</button>
+					<input class="input-sm" placeholder="Search endpoints..." v-model.trim="epQuery" @input="applyEpFilter" style="flex:1" />
+					<button class="btn-sm icon-only" @click="openCreate" :disabled="!canWrite" title="New" aria-label="New"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg></button>
 				</div>
 				<div v-if="epNotice" class="small" style="padding:8px 12px;border-bottom:1px solid #1f2937;">{{ epNotice }}</div>
 				<div class="sidebar-list">
@@ -228,13 +248,13 @@
 							</div>
 						</div>
 						<div class="item-actions endpoint-actions" @click.stop>
-							<button class="action action-edit"   @click="openEdit(e)"              :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">编辑</button>
-							<button class="action" :class="e.enabled ? 'action-toggle' : 'action-toggle-off'" @click="toggleEndpointEnabled(e)" :disabled="!canWrite || isEndpointBusy(e.name, 'toggle')" :title="canWrite ? '' : '只读模式：请先切换为管理员'">{{ isEndpointBusy(e.name, 'toggle') ? '处理中' : (e.enabled ? '启用' : '禁用') }}</button>
-							<button class="action action-reload" @click="reloadEndpoint(e)"        :disabled="!canWrite || !e.enabled || isEndpointBusy(e.name, 'reload')" :title="canWrite ? '' : '只读模式：请先切换为管理员'">{{ isEndpointBusy(e.name, 'reload') ? '重载中' : '重载' }}</button>
-							<button class="action action-delete" @click="confirmDelete(e)"         :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">删除</button>
+							<button class="action action-edit icon-only"   @click="openEdit(e)"              :disabled="!canWrite" title="Edit" aria-label="Edit"><svg class="icon" aria-hidden="true"><use href="#icon-pencil"></use></svg></button>
+							<button class="action icon-only" :class="e.enabled ? 'action-toggle' : 'action-toggle-off'" @click="toggleEndpointEnabled(e)" :disabled="!canWrite || isEndpointBusy(e.name, 'toggle')" :title="isEndpointBusy(e.name, 'toggle') ? 'Working' : (e.enabled ? 'Enabled' : 'Disabled')" :aria-label="isEndpointBusy(e.name, 'toggle') ? 'Working' : (e.enabled ? 'Enabled' : 'Disabled')"><svg v-if="isEndpointBusy(e.name, 'toggle')" class="icon icon-spin" aria-hidden="true"><use href="#icon-loader"></use></svg><svg v-else class="icon" aria-hidden="true"><use :href="e.enabled ? '#icon-check-circle' : '#icon-ban-circle'"></use></svg></button>
+							<button class="action action-reload icon-only" @click="reloadEndpoint(e)"        :disabled="!canWrite || !e.enabled || isEndpointBusy(e.name, 'reload')" :title="isEndpointBusy(e.name, 'reload') ? 'Reloading' : 'Reload'" :aria-label="isEndpointBusy(e.name, 'reload') ? 'Reloading' : 'Reload'"><svg class="icon" :class="{ 'icon-spin': isEndpointBusy(e.name, 'reload') }" aria-hidden="true"><use href="#icon-refresh"></use></svg></button>
+							<button class="action action-delete icon-only" @click="confirmDelete(e)"         :disabled="!canWrite" title="Delete" aria-label="Delete"><svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg></button>
 						</div>
 					</div>
-					<div v-if="filteredEndpoints.length===0" class="small" style="padding:10px 12px;">暂无 Endpoint</div>
+					<div v-if="filteredEndpoints.length===0" class="small" style="padding:10px 12px;">No endpoints</div>
 				</div>
 			</div>
 
@@ -242,14 +262,13 @@
 			<div>
 				<div class="col-head" style="display:flex;align-items:center;gap:10px;">
 					<div>Servers</div>
-					<div class="small" style="margin-left:auto">筛选工具</div>
 				</div>
 				<div class="toolbar">
-					<input class="input" placeholder="过滤 tools（按名称/路径/描述）..." v-model.trim="query" />
+					<input class="input" placeholder="Search tools by name, path, or description..." v-model.trim="query" />
 				</div>
 
 				<div v-if="loading" class="small">Loading...</div>
-				<div v-else-if="error" class="small">加载失败: {{ error }}</div>
+				<div v-else-if="error" class="small">Load failed: {{ error }}</div>
 				<div v-else class="servers-scroll" id="servers-scroll">
 					<div class="list">
 						<template v-for="(srv, i) in servers" :key="srv.endpoint_name">
@@ -271,15 +290,16 @@
 								<li>DocPath: <span class="code">{{ srv.doc_path || '' }}</span></li>
 							</ul>
 							<div class="panel" v-show="isOpen(i)">
-								<div v-if="!Array.isArray(filterToolsFor(srv)) || filterToolsFor(srv).length === 0" class="small">无匹配工具</div>
+								<div v-if="!Array.isArray(filterToolsFor(srv)) || filterToolsFor(srv).length === 0" class="small">No matching tools</div>
 								<div v-else class="tools">
 									<div class="tool" v-for="(t, j) in filterToolsFor(srv)" :key="j" :class="{disabled: !t.enabled}">
 										<span class="badge toggle-enable"
 											:class="[t.enabled ? 'badge-on' : 'badge-off', (canWrite && !isToolToggleBusy(srv.endpoint_name, t.path)) ? '' : 'badge-disabled']"
 											:style="{ cursor: (canWrite && !isToolToggleBusy(srv.endpoint_name, t.path)) ? 'pointer' : 'not-allowed' }"
-											:title="canWrite ? '' : '只读模式：请先切换为管理员'"
+											:title="isToolToggleBusy(srv.endpoint_name, t.path) ? 'Working' : (t.enabled ? 'Enabled' : 'Disabled')"
+											:aria-label="isToolToggleBusy(srv.endpoint_name, t.path) ? 'Working' : (t.enabled ? 'Enabled' : 'Disabled')"
 											@click.stop="canWrite && togglePath(srv.endpoint_name, t.path, !t.enabled)">
-											{{ isToolToggleBusy(srv.endpoint_name, t.path) ? '处理中' : (t.enabled ? '启用' : '禁用') }}
+											<svg v-if="isToolToggleBusy(srv.endpoint_name, t.path)" class="icon icon-spin" aria-hidden="true"><use href="#icon-loader"></use></svg><svg v-else class="icon" aria-hidden="true"><use :href="t.enabled ? '#icon-check' : '#icon-x'"></use></svg>
 										</span>
 										<div class="tool-head">
 											<span class="badge" :class="badgeClass(t.method)">{{ (t.method || 'N/A').toUpperCase() }}</span>
@@ -308,8 +328,8 @@
 											<div class="collapsible-body" v-show="isReqOpen(toolKey(srv, t))">
 												<div class="json-wrap">
 													<pre class="json-block">{{ formatJson(t.request_example) }}</pre>
-													<button class="copy-btn" :class="{ ok: copiedKey === ('req:'+toolKey(srv, t)) }" @click.stop="copyJson(t.request_example, 'req:'+toolKey(srv, t))">
-														{{ copiedKey === ('req:'+toolKey(srv, t)) ? '已复制' : '复制' }}
+													<button class="copy-btn" :class="{ ok: copiedKey === ('req:'+toolKey(srv, t)) }" @click.stop="copyJson(t.request_example, 'req:'+toolKey(srv, t))" :title="copiedKey === ('req:'+toolKey(srv, t)) ? 'Copied' : 'Copy'" :aria-label="copiedKey === ('req:'+toolKey(srv, t)) ? 'Copied' : 'Copy'">
+														<svg class="icon" aria-hidden="true"><use :href="copiedKey === ('req:'+toolKey(srv, t)) ? '#icon-check' : '#icon-copy'"></use></svg>
 													</button>
 												</div>
 
@@ -318,7 +338,7 @@
 													<div class="collapsible-head" @click="toggleFields(toolKey(srv, t))">
 														<div class="caret-sm" :class="{ open: isFieldsOpen(toolKey(srv, t)) }"></div>
 														<div class="collapsible-title">Field details</div>
-														<div class="collapsible-meta small" style="color:#6b7280">类型/必填/注释</div>
+														<div class="collapsible-meta small" style="color:#6b7280">Type / Required / Description</div>
 													</div>
 													<div class="collapsible-body" v-show="isFieldsOpen(toolKey(srv, t))">
 														<div class="tool-details">
@@ -332,21 +352,21 @@
 															     OpenAPI 语义上 path 参数永远 required,这里仍按 spec
 															     原样把 required 列出来,跟其他几张表保持一致格式。 -->
 															<div class="detail detail-wide" v-if="Array.isArray(t.path_params) && t.path_params.length">
-																<div class="detail-label">Path Params <span class="small" style="color:#9ca3af;font-weight:normal;">（URL 模板中的 {占位符}，调用时按 name 传值即可，proxy 自动替换）</span></div>
+																<div class="detail-label">Path Params <span class="small" style="color:#9ca3af;font-weight:normal;">(URL template placeholders, pass values by name)</span></div>
 																<table class="params-table">
 																	<thead>
 																		<tr>
 																			<th>Name</th>
 																			<th>Type</th>
 																			<th>Required</th>
-																			<th>注释</th>
+																			<th>Description</th>
 																		</tr>
 																	</thead>
 																	<tbody>
 																		<tr v-for="(p, pi) in t.path_params" :key="pi">
 																			<td><span class="code">{{ p.name }}</span></td>
 																			<td>{{ p.type || '-' }}</td>
-																			<td>{{ p.required ? '是' : '否' }}</td>
+																			<td>{{ p.required ? 'Yes' : 'No' }}</td>
 																			<td>{{ p.description || '-' }}</td>
 																		</tr>
 																	</tbody>
@@ -360,35 +380,35 @@
 																			<th>Name</th>
 																			<th>Type</th>
 																			<th>Required</th>
-																			<th>注释</th>
+																			<th>Description</th>
 																		</tr>
 																	</thead>
 																	<tbody>
 																		<tr v-for="(q, qi) in t.query_params" :key="qi">
 																			<td><span class="code">{{ q.name }}</span></td>
 																			<td>{{ q.type || '-' }}</td>
-																			<td>{{ q.required ? '是' : '否' }}</td>
+																			<td>{{ q.required ? 'Yes' : 'No' }}</td>
 																			<td>{{ q.description || '-' }}</td>
 																		</tr>
 																	</tbody>
 																</table>
 															</div>
 															<div class="detail detail-wide" v-if="Array.isArray(t.header_params) && t.header_params.length">
-																<div class="detail-label">Header Params <span class="small" style="color:#9ca3af;font-weight:normal;">（调用时需作为 header 传入，proxy 自动转发）</span></div>
+																<div class="detail-label">Header Params <span class="small" style="color:#9ca3af;font-weight:normal;">(Pass as headers; proxy forwards them)</span></div>
 																<table class="params-table">
 																	<thead>
 																		<tr>
 																			<th>Name</th>
 																			<th>Type</th>
 																			<th>Required</th>
-																			<th>注释</th>
+																			<th>Description</th>
 																		</tr>
 																	</thead>
 																	<tbody>
 																		<tr v-for="(h, hi) in t.header_params" :key="hi">
 																			<td><span class="code">{{ h.name }}</span></td>
 																			<td>{{ h.type || '-' }}</td>
-																			<td>{{ h.required ? '是' : '否' }}</td>
+																			<td>{{ h.required ? 'Yes' : 'No' }}</td>
 																			<td>{{ h.description || '-' }}</td>
 																		</tr>
 																	</tbody>
@@ -402,14 +422,14 @@
 																			<th>Name</th>
 																			<th>Type</th>
 																			<th>Required</th>
-																			<th>注释</th>
+																			<th>Description</th>
 																		</tr>
 																	</thead>
 																	<tbody>
 																		<tr v-for="(field, fi) in t.body_fields" :key="fi">
 																			<td><span class="code">{{ field.name }}</span></td>
 																			<td>{{ field.type || '-' }}</td>
-																			<td>{{ field.required ? '是' : '否' }}</td>
+																			<td>{{ field.required ? 'Yes' : 'No' }}</td>
 																			<td>{{ field.description || '-' }}</td>
 																		</tr>
 																	</tbody>
@@ -423,14 +443,14 @@
 																			<th>Name</th>
 																			<th>Type</th>
 																			<th>Required</th>
-																			<th>注释</th>
+																			<th>Description</th>
 																		</tr>
 																	</thead>
 																	<tbody>
 																		<tr v-for="(field, fi) in formDataFields(t)" :key="fi">
 																			<td><span class="code">{{ field.name }}</span></td>
 																			<td>{{ field.type || '-' }}</td>
-																			<td>{{ field.required ? '是' : '否' }}</td>
+																			<td>{{ field.required ? 'Yes' : 'No' }}</td>
 																			<td>{{ field.description || '-' }}</td>
 																		</tr>
 																	</tbody>
@@ -442,7 +462,7 @@
 																	<div v-for="(v,k) in t.parameters" :key="k" class="small"><span class="code">{{ k }}:{{ v }}</span></div>
 																</div>
 															</div>
-															<div v-if="!hasAnyFieldDetail(t)" class="empty-hint">该 tool 无参数</div>
+															<div v-if="!hasAnyFieldDetail(t)" class="empty-hint">No parameters</div>
 														</div>
 													</div>
 												</div>
@@ -470,8 +490,8 @@
 												</div>
 												<div class="json-wrap">
 													<pre class="json-block">{{ formatJson(t.response_examples[activeResCode(toolKey(srv, t), t)]) }}</pre>
-													<button class="copy-btn" :class="{ ok: copiedKey === ('res:'+toolKey(srv, t)) }" @click.stop="copyJson(t.response_examples[activeResCode(toolKey(srv, t), t)], 'res:'+toolKey(srv, t))">
-														{{ copiedKey === ('res:'+toolKey(srv, t)) ? '已复制' : '复制' }}
+													<button class="copy-btn" :class="{ ok: copiedKey === ('res:'+toolKey(srv, t)) }" @click.stop="copyJson(t.response_examples[activeResCode(toolKey(srv, t), t)], 'res:'+toolKey(srv, t))" :title="copiedKey === ('res:'+toolKey(srv, t)) ? 'Copied' : 'Copy'" :aria-label="copiedKey === ('res:'+toolKey(srv, t)) ? 'Copied' : 'Copy'">
+														<svg class="icon" aria-hidden="true"><use :href="copiedKey === ('res:'+toolKey(srv, t)) ? '#icon-check' : '#icon-copy'"></use></svg>
 													</button>
 												</div>
 											</div>
@@ -490,8 +510,8 @@
 		<div v-if="modalVisible" id="modal-root" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);">
 			<div style="width:680px;max-width:94vw;background:#0f172a;border:1px solid #1f2937;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.4);">
 				<div style="padding:14px 16px;border-bottom:1px solid #1f2937;display:flex;align-items:center;gap:8px;">
-					<div class="title">{{ modalMode==='create' ? '新建 Endpoint' : '编辑 Endpoint' }}</div>
-					<div class="right"><button class="action" @click="closeModal">关闭</button></div>
+					<div class="title">{{ modalMode==='create' ? 'New Endpoint' : 'Edit Endpoint' }}</div>
+					<div class="right"><button class="action icon-only" @click="closeModal" title="Close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg></button></div>
 				</div>
 				<div style="padding:14px 16px;">
 					<div class="form-grid" style="grid-template-columns: repeat(2, minmax(0,1fr));">
@@ -534,7 +554,7 @@
 						<div>
 							<div class="label">AuthType</div>
 							<select class="input-sm" v-model="modalForm.auth_type" @change="onAuthTypeChange">
-								<option value="">none (无鉴权)</option>
+								<option value="">none (No auth)</option>
 								<option value="basic">basic (Basic Auth)</option>
 								<option value="bearer">bearer (Bearer Token)</option>
 								<option value="api_key">api_key (API Key)</option>
@@ -552,8 +572,8 @@
 					<div class="small" style="color:#fca5a5; margin-top:6px;" v-if="modalError">{{ modalError }}</div>
 				</div>
 				<div style="padding:12px 16px; border-top:1px solid #1f2937; display:flex; gap:8px; justify-content:flex-end;">
-					<button class="action" @click="closeModal">取消</button>
-					<button class="action" @click="saveModal" :disabled="!canWrite" :title="canWrite ? '' : '只读模式：请先切换为管理员'">保存</button>
+					<button class="action icon-only" @click="closeModal" title="Cancel" aria-label="Cancel"><svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg></button>
+					<button class="action icon-only" @click="saveModal" :disabled="!canWrite" title="Save" aria-label="Save"><svg class="icon" aria-hidden="true"><use href="#icon-save"></use></svg></button>
 				</div>
 			</div>
 		</div>
@@ -742,7 +762,7 @@
 				const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
 				if (isMutation) {
 					if (this.adminRequired && !this.adminMode) {
-						alert('当前是只读模式，请先切换为管理员再操作。');
+						alert('Read-only mode. Switch to admin before making changes.');
 						// 用 403 占位 Response 让上游 res.ok 判空逻辑直接走错误分支
 						return new Response('admin required', { status: 403 });
 					}
@@ -753,7 +773,7 @@
 				if (res.status === 403 && this.adminRequired && this.adminMode) {
 					sessionStorage.removeItem('mcp_admin_key');
 					this.adminMode = false;
-					alert('管理员 key 无效或已过期，请重新输入。');
+					alert('Admin key is invalid or expired. Please enter it again.');
 				}
 				return res;
 			},
@@ -776,20 +796,20 @@
 				} catch (_) { this.adminMode = false; }
 			},
 			async promptAdminKey() {
-				const k = window.prompt('请输入管理员 key：');
+				const k = window.prompt('Enter admin key:');
 				if (!k) return;
 				try {
 					const r = await fetch('/mcp/api/admin/check', { headers: { 'X-Admin-Key': k } });
-					if (!r.ok) { alert('校验请求失败 (HTTP ' + r.status + ')'); return; }
+					if (!r.ok) { alert('Validation request failed (HTTP ' + r.status + ')'); return; }
 					const j = await r.json();
-					if (!j.ok) { alert('key 不正确'); return; }
+					if (!j.ok) { alert('Invalid key'); return; }
 					sessionStorage.setItem('mcp_admin_key', k);
 					this.adminMode = true;
 					// 切到管理员也换张头像，跟 exitAdmin 对称
 					sessionStorage.removeItem('mcp_avatar_seed');
 					this.ensureAvatarSeed();
 				} catch (e) {
-					alert('key 校验失败: ' + (e.message || e));
+					alert('Key validation failed: ' + (e.message || e));
 				}
 			},
 			exitAdmin() {
@@ -815,17 +835,17 @@
 			},
 			// 表单校验
 			validateForm() {
-				if (!this.modalForm.name) return 'name 必填';
-				if (!this.modalForm.base_url) return 'base_url 必填';
-				if (!this.isValidUrl(this.modalForm.base_url)) return 'base_url 格式无效';
-				if (this.modalForm.gateway_url && !this.isValidUrl(this.modalForm.gateway_url)) return 'gateway_url 格式无效';
-				if (this.modalForm.port && (this.modalForm.port < 1 || this.modalForm.port > 65535)) return 'port 必须在 1-65535 之间';
+				if (!this.modalForm.name) return 'name is required';
+				if (!this.modalForm.base_url) return 'base_url is required';
+				if (!this.isValidUrl(this.modalForm.base_url)) return 'base_url is invalid';
+				if (this.modalForm.gateway_url && !this.isValidUrl(this.modalForm.gateway_url)) return 'gateway_url is invalid';
+				if (this.modalForm.port && (this.modalForm.port < 1 || this.modalForm.port > 65535)) return 'port must be between 1 and 65535';
 				const mode = (this.modalForm.mode || 'http').toLowerCase();
-				if (!['http', 'sse', 'stdio'].includes(mode)) return 'mode 必须是 http/sse/stdio';
-				if (this.modalForm.timeout && !this.isValidTimeout(this.modalForm.timeout)) return 'timeout 格式无效，如 10s, 1m, 2h';
+				if (!['http', 'sse', 'stdio'].includes(mode)) return 'mode must be http/sse/stdio';
+				if (this.modalForm.timeout && !this.isValidTimeout(this.modalForm.timeout)) return 'timeout is invalid, for example 10s, 1m, 2h';
 				// JSON 校验
-				try { JSON.parse(this.modalForm.headers_json || '{}'); } catch(e) { return 'Headers JSON 无效'; }
-				try { JSON.parse(this.modalForm.auth_config_json || '{}'); } catch(e) { return 'AuthConfig JSON 无效'; }
+				try { JSON.parse(this.modalForm.headers_json || '{}'); } catch(e) { return 'Headers JSON is invalid'; }
+				try { JSON.parse(this.modalForm.auth_config_json || '{}'); } catch(e) { return 'AuthConfig JSON is invalid'; }
 				return null;
 			},
 			onAuthTypeChange() {
@@ -1020,7 +1040,7 @@
 						if (tt) tt.enabled = enabled;
 					}
 				} catch (e) {
-					alert('切换失败: '+(e.message||e));
+					alert('Toggle failed: '+(e.message||e));
 				} finally {
 					this.setToolToggleBusy(service, path, false);
 				}
@@ -1061,13 +1081,13 @@
 				const s = e.status || 'gray';
 				const probe = e.probe_at ? ` · last probe ${this.formatRelative(e.probe_at)}` : '';
 				switch (s) {
-					case 'green':  return `上游在线${probe}`;
-					case 'yellow': return `上游不可达: ${e.probe_error || 'unknown'}${probe}`;
-					case 'red':    return 'endpoint 启动失败 · 检查 spec / 端口冲突 / 上游可达性后重载';
+					case 'green':  return `Upstream online${probe}`;
+					case 'yellow': return `Upstream unreachable: ${e.probe_error || 'unknown'}${probe}`;
+					case 'red':    return 'Endpoint failed to start. Check spec, port conflicts, or upstream reachability, then reload.';
 					case 'gray':
 					default:
-						if (!e.enabled) return '已禁用';
-						return '等待首次健康探测...';
+						if (!e.enabled) return 'Disabled';
+						return 'Waiting for the first health probe...';
 				}
 			},
 			formatRelative(iso) {
@@ -1105,7 +1125,7 @@
 					return true;
 				} catch (e) {
 					const msg = e && e.message ? e.message : String(e);
-					this.setEndpointNotice(`${successText.replace('成功', '失败')}: ${msg}`);
+					this.setEndpointNotice(`${successText.replace('succeeded', 'failed')}: ${msg}`);
 					throw e;
 				} finally {
 					this.setEndpointBusy(name, action, false);
@@ -1151,8 +1171,8 @@
 				const validateErr = this.validateForm();
 				if (validateErr) { this.modalError = validateErr; return; }
 				let headers = {}, authc = {};
-				try { headers = JSON.parse(this.modalForm.headers_json || '{}'); } catch(e) { this.modalError = 'Headers JSON 无效'; return; }
-				try { authc = JSON.parse(this.modalForm.auth_config_json || '{}'); } catch(e) { this.modalError = 'AuthConfig JSON 无效'; return; }
+				try { headers = JSON.parse(this.modalForm.headers_json || '{}'); } catch(e) { this.modalError = 'Headers JSON is invalid'; return; }
+				try { authc = JSON.parse(this.modalForm.auth_config_json || '{}'); } catch(e) { this.modalError = 'AuthConfig JSON is invalid'; return; }
 				const body = {
 					name: this.modalForm.name, enabled: this.modalForm.enabled, version: this.modalForm.version,
 					mode: this.modalForm.mode || 'http', port: this.modalForm.port, host: this.modalForm.host || '0.0.0.0', timeout: this.modalForm.timeout || '10s',
@@ -1164,7 +1184,7 @@
 				const res = await this.apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 				if (!res.ok) {
 					const errText = await res.text();
-					this.modalError = '保存失败: ' + (errText || 'HTTP ' + res.status);
+					this.modalError = 'Save failed: ' + (errText || 'HTTP ' + res.status);
 					return;
 				}
 				await this.loadAll();
@@ -1177,8 +1197,8 @@
 					await this.runEndpointAction(
 						e.name,
 						'reload',
-						`正在重载 ${e.name}...`,
-						`重载 ${e.name} 成功`,
+						`Reloading ${e.name}...`,
+						`Reload ${e.name} succeeded`,
 						async () => {
 							const res = await this.apiFetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/reload`, { method: 'POST' });
 							if (!res.ok) throw new Error('HTTP '+res.status);
@@ -1187,19 +1207,19 @@
 						}
 					);
 				} catch (e) {
-					alert('重载失败: ' + (e.message || e));
+					alert('Reload failed: ' + (e.message || e));
 				}
 			},
 			async toggleEndpointEnabled(e) {
 				if (!e || !e.name) return;
 				const nextEnabled = !e.enabled;
-				const targetLabel = nextEnabled ? '启用' : '禁用';
+				const targetLabel = nextEnabled ? 'Enable' : 'Disable';
 				try {
 					await this.runEndpointAction(
 						e.name,
 						'toggle',
-						`正在${targetLabel} ${e.name}...`,
-						`${targetLabel} ${e.name} 成功`,
+						`${targetLabel} ${e.name}...`,
+						`${targetLabel} ${e.name} succeeded`,
 						async () => {
 							const res = await this.apiFetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}/enabled`, {
 								method: 'PUT',
@@ -1221,14 +1241,14 @@
 						}
 					);
 				} catch (e) {
-					alert(`${targetLabel}失败: ` + (e.message || e));
+					alert(`${targetLabel} failed: ` + (e.message || e));
 				}
 			},
 			async confirmDelete(e) {
-				if (!confirm(`确认删除 ${e.name} ?`)) return;
-				if (!confirm(`再次确认，删除 ${e.name} 将不可恢复。是否继续？`)) return;
+				if (!confirm(`Delete ${e.name}?`)) return;
+				if (!confirm(`Delete ${e.name} permanently? This cannot be undone.`)) return;
 				const res = await this.apiFetch(`/mcp/api/endpoints/${encodeURIComponent(e.name)}`, { method: 'DELETE' });
-				if (!res.ok) { alert('删除失败: HTTP '+res.status); return; }
+				if (!res.ok) { alert('Delete failed: HTTP '+res.status); return; }
 				await this.loadAll();
 				if (this.endpoints.length) {
 					this.selectedName = this.endpoints[0].name;
@@ -1401,7 +1421,7 @@
 					document.body.removeChild(ta);
 					done && done();
 				} catch (e) {
-					alert('复制失败，请手动选中文本：\n' + text.slice(0, 200));
+					alert('Copy failed. Please select the text manually:\n' + text.slice(0, 200));
 				}
 			},
 
