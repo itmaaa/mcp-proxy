@@ -5,6 +5,7 @@ package parser
 import (
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 
 	cfg "mcp-proxy/config"
@@ -114,7 +115,8 @@ var supportedHTTPMethods = []struct {
 // 调用导致路由累积（曾出现 /mcp/servers 中工具列表翻倍的 bug）。
 func (p *SwaggerParser) processOperations(doc *openapi3.T) error {
 	p.routeTools = p.routeTools[:0]
-	for path, pathItem := range doc.Paths.Map() {
+	toolPathItems := pathsForToolGeneration(doc.Paths.Map())
+	for path, pathItem := range toolPathItems {
 		if shouldSkipPath(path) {
 			continue
 		}
@@ -136,6 +138,48 @@ func (p *SwaggerParser) processOperations(doc *openapi3.T) error {
 	}
 
 	return nil
+}
+
+func pathsForToolGeneration(paths map[string]*openapi3.PathItem) map[string]*openapi3.PathItem {
+	out := make(map[string]*openapi3.PathItem, len(paths))
+	for path, pathItem := range paths {
+		out[path] = dedupePathItemByPost(pathItem)
+	}
+	return out
+}
+
+func dedupePathItemByPost(pathItem *openapi3.PathItem) *openapi3.PathItem {
+	if pathItem == nil || pathItem.Post == nil {
+		return pathItem
+	}
+
+	out := *pathItem
+	if sameOperationMeaning(out.Get, out.Post) {
+		out.Get = nil
+	}
+	if sameOperationMeaning(out.Put, out.Post) {
+		out.Put = nil
+	}
+	if sameOperationMeaning(out.Delete, out.Post) {
+		out.Delete = nil
+	}
+	if sameOperationMeaning(out.Patch, out.Post) {
+		out.Patch = nil
+	}
+	return &out
+}
+
+func sameOperationMeaning(a, b *openapi3.Operation) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	// Tags / Responses / Deprecated / Security / Servers are intentionally
+	// ignored: they do not affect the tool input contract, and generators often
+	// emit small method-specific differences there for the same @RequestMapping.
+	return a.Summary == b.Summary &&
+		a.Description == b.Description &&
+		reflect.DeepEqual(a.Parameters, b.Parameters) &&
+		reflect.DeepEqual(a.RequestBody, b.RequestBody)
 }
 
 // shouldSkipPath returns true for paths that the parser should ignore (e.g.

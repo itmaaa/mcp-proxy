@@ -474,6 +474,83 @@ func TestSwaggerParser_ProcessOperations(t *testing.T) {
 	assert.True(t, hasEmail, "Body should have 'email' property")
 }
 
+func TestSwaggerParser_DedupesSamePathOperationsByPost(t *testing.T) {
+	openapiSpec := []byte(`{
+		"openapi": "3.0.0",
+		"info": {"title": "Test API", "version": "1.0.0"},
+		"paths": {
+			"/": {
+				"get": {
+					"summary": "helloWorld",
+					"parameters": [{"name":"error","in":"query","schema":{"type":"string"}}],
+					"responses": {"200": {"description": "ok"}}
+				},
+				"post": {
+					"summary": "helloWorld",
+					"parameters": [{"name":"error","in":"query","schema":{"type":"string"}}],
+					"responses": {"200": {"description": "ok"}}
+				},
+				"put": {
+					"summary": "helloWorld",
+					"parameters": [{"name":"error","in":"query","schema":{"type":"string"}}],
+					"responses": {"200": {"description": "ok"}}
+				},
+				"delete": {
+					"summary": "helloWorld",
+					"parameters": [{"name":"error","in":"query","schema":{"type":"string"}}],
+					"responses": {"200": {"description": "ok"}}
+				},
+				"patch": {
+					"summary": "helloWorld",
+					"parameters": [{"name":"error","in":"query","schema":{"type":"string"}}],
+					"responses": {"200": {"description": "ok"}}
+				}
+			},
+			"/dual": {
+				"get": {
+					"summary": "same",
+					"responses": {"200": {"description": "ok"}}
+				},
+				"post": {
+					"summary": "same",
+					"responses": {"200": {"description": "ok"}}
+				}
+			},
+			"/mixed": {
+				"get": {
+					"summary": "read",
+					"responses": {"200": {"description": "ok"}}
+				},
+				"post": {
+					"summary": "write",
+					"responses": {"200": {"description": "ok"}}
+				}
+			}
+		}
+	}`)
+
+	parser := NewSwaggerParser()
+	err := parser.ParseReader(bytes.NewReader(openapiSpec))
+	assert.NoError(t, err)
+
+	tools := parser.GetRouteTools()
+	methodPaths := make(map[string]bool, len(tools))
+	for _, tool := range tools {
+		methodPaths[tool.RouteConfig.Method+" "+tool.RouteConfig.Path] = true
+	}
+
+	assert.Len(t, tools, 4)
+	assert.True(t, methodPaths["POST /"])
+	assert.False(t, methodPaths["GET /"])
+	assert.False(t, methodPaths["PUT /"])
+	assert.False(t, methodPaths["DELETE /"])
+	assert.False(t, methodPaths["PATCH /"])
+	assert.True(t, methodPaths["POST /dual"])
+	assert.False(t, methodPaths["GET /dual"])
+	assert.True(t, methodPaths["GET /mixed"])
+	assert.True(t, methodPaths["POST /mixed"])
+}
+
 func TestParseOpenAPISpecs(t *testing.T) {
 	tests := []struct {
 		name     string

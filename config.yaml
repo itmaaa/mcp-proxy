@@ -19,7 +19,7 @@ app_auth:
 # Dashboard 管理面权限：admin_key 非空时，/mcp/api/* 上的非 GET 请求
 # 必须带 X-Admin-Key 头匹配此值；为空时不启用，前端默认就是只读视图。
 dashboard:
-  admin_key: "hhhhhhhhh"
+  admin_key: ""
 
 db:
   driver: "mysql"
