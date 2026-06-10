@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"gorm.io/gorm"
 	"mcp-proxy/config"
 	appModels "mcp-proxy/models"
 	"mcp-proxy/registry"
@@ -47,9 +48,16 @@ func handleTools(w http.ResponseWriter, r *http.Request) {
 			utils.WriteBadRequest(w, "service_name and path are required")
 			return
 		}
-		if err := db.Model(&appModels.SwaggerPath{}).
-			Where("service_name = ? AND path = ?", req.ServiceName, req.Path).
-			Update("enabled", req.Enabled).Error; err != nil {
+		var path appModels.SwaggerPath
+		if err := db.Where("service_name = ? AND path = ?", req.ServiceName, req.Path).First(&path).Error; err != nil {
+			if err == gorm.ErrRecordNotFound {
+				utils.WriteNotFound(w, "tool path not found")
+			} else {
+				utils.WriteInternalError(w, err.Error())
+			}
+			return
+		}
+		if err := db.Model(&path).Update("enabled", req.Enabled).Error; err != nil {
 			utils.WriteInternalError(w, err.Error())
 			return
 		}
