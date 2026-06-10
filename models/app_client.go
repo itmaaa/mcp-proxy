@@ -9,7 +9,7 @@ type AppClient struct {
 	AppSecret   string `gorm:"size:128;not null"`
 	Name        string `gorm:"size:256;not null"`
 	Description string `gorm:"size:512"`
-	Enabled     bool   `gorm:"not null;default:true"`
+	Enabled     bool   `gorm:"not null"`
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }

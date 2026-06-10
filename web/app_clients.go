@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
@@ -95,8 +96,8 @@ func item(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSON(w, client)
 
 	case http.MethodPut:
-		var req appModels.AppClient
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		req, enabledSet, err := decodeAppClientWithEnabledCheck(r.Body)
+		if err != nil {
 			utils.WriteError(w, "invalid_request", "Failed to parse request body", http.StatusBadRequest)
 			return
 		}
@@ -115,7 +116,9 @@ func item(w http.ResponseWriter, r *http.Request) {
 		if req.Description != "" {
 			client.Description = req.Description
 		}
-		client.Enabled = req.Enabled
+		if enabledSet {
+			client.Enabled = req.Enabled
+		}
 		if err := db.Save(&client).Error; err != nil {
 			utils.WriteError(w, "database_error", err.Error(), http.StatusInternalServerError)
 			return
@@ -137,6 +140,23 @@ func item(w http.ResponseWriter, r *http.Request) {
 
 func generateSecret() string {
 	return uuid.New().String()
+}
+
+func decodeAppClientWithEnabledCheck(body io.Reader) (appModels.AppClient, bool, error) {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return appModels.AppClient{}, false, err
+	}
+	var req appModels.AppClient
+	if err := json.Unmarshal(data, &req); err != nil {
+		return appModels.AppClient{}, false, err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		_, enabledSet := raw["enabled"]
+		return req, enabledSet, nil
+	}
+	return req, false, nil
 }
 
 func parseID(s string, id *uint) error {
