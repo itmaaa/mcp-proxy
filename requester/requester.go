@@ -146,8 +146,6 @@ func (r *HTTPRequester) BuildRouteExecutor(config *RouteConfig) (RouteExecutor, 
 			bodyLogField("body", req.Body, req.ContentType),
 		)
 
-		// CR if u pass the context to BuildRequest, u dont need this
-		// Update the context of the HTTP request
 		if ctx != nil && req.HttpRequest != nil {
 			req.HttpRequest = req.HttpRequest.WithContext(ctx)
 		}
@@ -252,9 +250,8 @@ func (r *HTTPRequester) execute(req *Request) (*Response, error) {
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer func() {
-		// CR: Its importnat to read the whole body
 		if closeErr := resp.Body.Close(); closeErr != nil {
-			err = fmt.Errorf("failed to close response body: %w", closeErr)
+			logger.Warn("failed to close response body", zap.Error(closeErr))
 		}
 	}()
 
