@@ -48,46 +48,59 @@ visibility, request examples, response examples, health status, and metrics.
      params: "parseTime=true&charset=utf8mb4&collation=utf8mb4_unicode_ci"
    ```
 
-3. Start the proxy:
+3. Start the bundled mock upstream in a separate terminal:
+
+   ```bash
+   go run ./test_tools/mock_upstream
+   ```
+
+   The mock API listens on `http://127.0.0.1:18900`, and its OpenAPI document
+   is available at `http://127.0.0.1:18900/openapi.json`.
+
+4. Start the proxy:
 
    ```bash
    go run ./cmd --config config.yaml
    ```
 
-4. Open the dashboard:
+5. Open the dashboard:
 
    ```text
    http://localhost:18081/mcp/
    ```
 
-5. Add an endpoint from the dashboard. At minimum, provide:
-
-   - `name`: unique endpoint name
-   - `mode`: `http`, `sse`, or `stdio`
-   - `host`: bind host, commonly `0.0.0.0`
-   - `port`: MCP server port for this endpoint
-   - `base_url`: upstream API base URL
-   - `doc_path`: upstream OpenAPI/Swagger document path
-
-   Example:
+6. Add the mock endpoint from the dashboard:
 
    ```json
    {
-     "name": "billing",
+     "name": "test-params",
      "enabled": true,
-     "version": "1.0",
+     "version": "1.0.0",
      "mode": "http",
      "host": "0.0.0.0",
-     "port": 9001,
+     "port": 18993,
      "timeout": "30s",
-     "base_url": "http://billing.example.com",
-     "gateway_url": "",
+     "base_url": "http://127.0.0.1:18900",
+     "gateway_url": "http://127.0.0.1:18900",
      "doc_path": "/openapi.json",
      "auth_type": "none",
      "auth_config": {},
      "headers": {}
    }
    ```
+
+7. Open the new endpoint in the dashboard and enable `/ping` or any other
+   paths you want to expose. New upstream paths are disabled by default.
+
+8. Connect an MCP client to:
+
+   ```text
+   http://127.0.0.1:18993/mcp/
+   ```
+
+   The generated tools now call the local mock upstream and return the request
+   details it received, so the full OpenAPI-to-MCP request flow can be tested
+   without an external API.
 
 ## Runtime Layout
 

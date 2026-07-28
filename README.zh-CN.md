@@ -47,46 +47,58 @@ Dashboard，用于管理端点、工具可见性、请求与响应示例、运�
      params: "parseTime=true&charset=utf8mb4&collation=utf8mb4_unicode_ci"
    ```
 
-3. 启动服务：
+3. 在单独的终端中启动项目自带的模拟上游服务：
+
+   ```bash
+   go run ./test_tools/mock_upstream
+   ```
+
+   模拟 API 监听 `http://127.0.0.1:18900`，OpenAPI 文档地址为
+   `http://127.0.0.1:18900/openapi.json`。
+
+4. 启动 MCP Proxy：
 
    ```bash
    go run ./cmd --config config.yaml
    ```
 
-4. 打开 Dashboard：
+5. 打开 Dashboard：
 
    ```text
    http://localhost:18081/mcp/
    ```
 
-5. 在 Dashboard 中添加端点，至少需要填写：
-
-   - `name`：唯一的端点名称
-   - `mode`：`http`、`sse` 或 `stdio`
-   - `host`：监听地址，通常为 `0.0.0.0`
-   - `port`：该端点的 MCP 服务端口
-   - `base_url`：上游 API 基础地址
-   - `doc_path`：上游 OpenAPI/Swagger 文档路径
-
-   示例：
+6. 在 Dashboard 中添加模拟端点：
 
    ```json
    {
-     "name": "billing",
+     "name": "test-params",
      "enabled": true,
-     "version": "1.0",
+     "version": "1.0.0",
      "mode": "http",
      "host": "0.0.0.0",
-     "port": 9001,
+     "port": 18993,
      "timeout": "30s",
-     "base_url": "http://billing.example.com",
-     "gateway_url": "",
+     "base_url": "http://127.0.0.1:18900",
+     "gateway_url": "http://127.0.0.1:18900",
      "doc_path": "/openapi.json",
      "auth_type": "none",
      "auth_config": {},
      "headers": {}
    }
    ```
+
+7. 在 Dashboard 中打开新端点，启用 `/ping` 或其他需要暴露的路径。上游新增路径
+   默认处于禁用状态。
+
+8. 使用 MCP 客户端连接：
+
+   ```text
+   http://127.0.0.1:18993/mcp/
+   ```
+
+   生成的工具会调用本地模拟上游，并返回上游实际收到的请求信息。无需外部 API
+   即可测试从 OpenAPI 文档解析到 MCP 工具调用的完整流程。
 
 ## 运行结构
 
