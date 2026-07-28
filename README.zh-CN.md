@@ -28,11 +28,14 @@ Dashboard，用于管理端点、工具可见性、请求与响应示例、运�
 
 ## 快速开始
 
-1. 创建 MySQL 数据库：
+1. 执行项目自带的 SQL 文件初始化数据库：
 
-   ```sql
-   CREATE DATABASE mcp_proxy CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```bash
+   mysql -u root -p -e "source docs/endpoints.sql"
    ```
+
+   该脚本会创建 `mcp_proxy` 数据库、所需数据表以及本地演示使用的
+   `test-params` 端点。
 
 2. 在 `config.yaml` 中配置 MySQL 连接：
 

@@ -29,11 +29,14 @@ visibility, request examples, response examples, health status, and metrics.
 
 ## Quick Start
 
-1. Create the MySQL database:
+1. Initialize the database from the bundled SQL file:
 
-   ```sql
-   CREATE DATABASE mcp_proxy CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```bash
+   mysql -u root -p -e "source docs/endpoints.sql"
    ```
+
+   This creates the `mcp_proxy` database, the required tables, and the
+   `test-params` endpoint used by the local demo.
 
 2. Update `config.yaml` with your MySQL connection:
 
