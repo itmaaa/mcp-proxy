@@ -24,6 +24,19 @@ CREATE TABLE IF NOT EXISTS endpoints (
   updated_at  DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Table: app_clients
+CREATE TABLE IF NOT EXISTS app_clients (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  app_id      VARCHAR(64)     NOT NULL,
+  app_secret  VARCHAR(128)    NOT NULL,
+  name        VARCHAR(256)    NOT NULL,
+  description VARCHAR(512)    NULL,
+  enabled     TINYINT(1)      NOT NULL DEFAULT 1,
+  created_at  DATETIME(3)     NULL,
+  updated_at  DATETIME(3)     NULL,
+  UNIQUE KEY idx_app_clients_app_id (app_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Table: swagger_paths
 CREATE TABLE IF NOT EXISTS swagger_paths (
   id           BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY,
