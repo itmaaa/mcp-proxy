@@ -203,9 +203,6 @@ curl http://127.0.0.1:8080/mcp/servers > test_tools/sample_dashboard_test_params
 `sample_dashboard_test_params.json`（仓库已有）就是这次 dump 的截取，包含
 test-params endpoint 的所有 11 个 tool 元信息。
 
-`sample_dashboard_all_servers.json` 是同接口在多 endpoint 场景下的全量 dump
-样例，可以用来对照 endpoint 列表 / tool 命名规则。
-
 **已验证的解析特性**：
 
 - `$ref` 展开（`User` schema → `user.name` / `user.age` / `user.tags` 子字段）
@@ -365,7 +362,6 @@ payload_put_conflict_port.json
 ```
 sample_app_jwt.txt                    # 一个有效期到 2026-09 的样例 JWT，可直接复用
 sample_dashboard_test_params.json     # /mcp/servers 输出 test-params 这个 endpoint 部分
-sample_dashboard_all_servers.json     # /mcp/servers 多 endpoint 全量 dump 样例
 ```
 
 ---

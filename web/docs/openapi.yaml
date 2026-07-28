@@ -212,7 +212,7 @@ paths:
               type: object
               required: [service_name, path, enabled]
               properties:
-                service_name: { type: string, example: catalog }
+                service_name: { type: string, example: demo-service }
                 path:         { type: string, example: /api/v1/foo }
                 enabled:      { type: boolean }
       responses:
