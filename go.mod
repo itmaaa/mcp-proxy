@@ -1,6 +1,6 @@
 module mcp-proxy
 
-go 1.25.0
+go 1.24.1
 
 require (
 	github.com/getkin/kin-openapi v0.132.0
@@ -17,7 +17,7 @@ require (
 )
 
 require (
-	github.com/go-jose/go-jose/v4 v4.1.4
+	github.com/go-jose/go-jose/v4 v4.0.5
 	github.com/prometheus/client_golang v1.23.2
 )
 
@@ -55,7 +55,8 @@ require (
 	go.uber.org/dig v1.19.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.2 // indirect
+	golang.org/x/crypto v0.36.0 // indirect
 	golang.org/x/sys v0.35.0 // indirect
-	golang.org/x/text v0.39.0 // indirect
+	golang.org/x/text v0.28.0 // indirect
 	google.golang.org/protobuf v1.36.8 // indirect
 )

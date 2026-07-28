@@ -23,7 +23,7 @@ visibility, request examples, response examples, health status, and metrics.
 
 ## Requirements
 
-- Go 1.25.0 or newer
+- Go 1.24.1 or newer
 - MySQL
 - An upstream service exposing an OpenAPI/Swagger document
 
