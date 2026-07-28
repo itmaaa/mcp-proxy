@@ -29,7 +29,8 @@ visibility, request examples, response examples, health status, and metrics.
 
 ## Quick Start
 
-1. Initialize the database from the bundled SQL file:
+1. From the repository root, initialize a fresh database with the bundled SQL
+   file. Run this once; skip it when reusing an initialized database:
 
    ```bash
    mysql -u root -p -e "source docs/endpoints.sql"
@@ -72,7 +73,9 @@ visibility, request examples, response examples, health status, and metrics.
    http://localhost:18081/mcp/
    ```
 
-6. Add the mock endpoint from the dashboard:
+6. Select `test-params` in the Dashboard. It was created by the SQL script in
+   step 1. If you skipped database initialization and the endpoint does not
+   exist, click **New** and enter the following values:
 
    ```json
    {
@@ -92,8 +95,8 @@ visibility, request examples, response examples, health status, and metrics.
    }
    ```
 
-7. Open the new endpoint in the dashboard and enable `/ping` or any other
-   paths you want to expose. New upstream paths are disabled by default.
+7. Open `test-params` in the Dashboard and enable `/ping` or any other paths
+   you want to expose. New upstream paths are disabled by default.
 
 8. Connect an MCP client to:
 
