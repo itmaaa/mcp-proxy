@@ -1,0 +1,53 @@
+server:
+  name: "MCP Proxy"
+  version: "1.0.0"
+
+#endpoint:
+#    - name: catalog
+#      version: "1.0"
+#      mode: http
+#      port: 9000
+#      host: "127.0.0.1"
+#      timeout: 3s
+#      base_url: "http://catalog.example.com"
+#      doc_path: "/swagger/doc.json"
+#      auth_type: "api_key"
+#      auth_config:
+#        header: "Authorization"
+#        key: "REDACTED"
+#    - name: billing
+#      version: "2.0"
+#      mode: http
+#      port: 9002
+#      host: "0.0.0.0"
+#      timeout: 3s
+#      base_url: "http://billing.example.com"
+#      doc_path: "/apispec.json"
+#      auth_type: "api_key"
+#      auth_config:
+#        header: "X-Api-Key"
+#        key: "billing_default_key"
+
+logging:
+  level: "info"
+  format: "json"
+  color: true
+  disable_stacktrace: false
+  output_path: "logs/mcp-proxy.log"
+  append_to_file: true
+  disable_console: false
+
+app_auth:
+  enabled: false
+  jwt_secret: "test-secret-key-for-development-use-32bytes-minimum"
+  token_expiry: "24h"
+
+db:
+  driver: "mysql"
+  host: "127.0.0.1"
+  port: 3306
+  user: "root"
+  password:
+  database: "auto_mcp"
+  params: "parseTime=true&charset=utf8mb4&collation=utf8mb4_unicode_ci"
+
