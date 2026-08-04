@@ -6,6 +6,16 @@ MCP Proxy 可以将 OpenAPI/Swagger 接口转换为可直接调用的 MCP 工具
 API 文档、生成 MCP 工具定义，并为每个已配置的端点启动独立的 MCP 服务。同时提供
 Dashboard，用于管理端点、工具可见性、请求与响应示例、运行状态及监控指标。
 
+## Dashboard
+
+![MCP Proxy Dashboard](docs/assets/dashboard.png)
+
+## 演示
+
+导入 OpenAPI 文档、启用生成的工具，并通过 MCP 完成调用：
+
+![从 OpenAPI 到 MCP 工具调用](docs/assets/dashboard-demo.gif)
+
 ## 功能特性
 
 - 从 OpenAPI 3 和 Swagger 2 文档生成 MCP 工具。

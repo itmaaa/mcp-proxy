@@ -7,6 +7,16 @@ upstream API specs, generates MCP tool schemas, starts one MCP server per
 configured endpoint, and provides a dashboard for managing endpoints, tool
 visibility, request examples, response examples, health status, and metrics.
 
+## Dashboard
+
+![MCP Proxy dashboard](docs/assets/dashboard.png)
+
+## Demo
+
+Import an OpenAPI document, enable a generated tool, and call it through MCP:
+
+![OpenAPI to MCP tool call demo](docs/assets/dashboard-demo.gif)
+
 ## Features
 
 - Generate MCP tools from OpenAPI 3 and Swagger 2 specifications.
