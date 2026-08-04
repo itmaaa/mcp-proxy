@@ -34,8 +34,6 @@ Import an OpenAPI document, enable a generated tool, and call it through MCP:
 ## Requirements
 
 - Go 1.24.1 or newer
-- MySQL
-- An upstream service exposing an OpenAPI/Swagger document
 
 ## Quick Start
 
