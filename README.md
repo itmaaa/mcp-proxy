@@ -1,5 +1,7 @@
 # MCP Proxy
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-itmaaa-mcp-proxy-07b49a45/badge.svg)](https://www.tensorblock.co/mcp/servers/github-itmaaa-mcp-proxy-07b49a45)
+
 English | [简体中文](README.zh-CN.md)
 
 MCP Proxy turns OpenAPI/Swagger endpoints into runnable MCP tools. It loads
