@@ -1,5 +1,7 @@
 # MCP Proxy
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-itmaaa-mcp-proxy-07b49a45/badge.svg)](https://www.tensorblock.co/mcp/servers/github-itmaaa-mcp-proxy-07b49a45)
+
 [English](README.md) | 简体中文
 
 MCP Proxy 可以将 OpenAPI/Swagger 接口转换为可直接调用的 MCP 工具。它会加载上游
